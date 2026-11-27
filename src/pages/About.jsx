@@ -464,7 +464,7 @@ export default function About({
             {/* Subsection 1: Our Beginning with Mr./Mrs. Yapa Dissanayake's Picture */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> Our Beginning (අපගේ ආරම්භය)
+                <span className="heading-bullet" /> Our Beginning
               </h3>
 
               <div className="history-beginning-simple-layout">
@@ -508,7 +508,7 @@ export default function About({
             {/* Subsection 2: Thakshila Today */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> Thakshila Today (අද තක්ෂිලාව)
+                <span className="heading-bullet" /> Thakshila Today
               </h3>
               <div className="history-simple-paragraphs">
                 {(s.historyTodayText ||
@@ -524,7 +524,7 @@ export default function About({
             {/* Subsection 3: Academic Excellence */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> Academic Excellence (ශාස්ත්‍රීය විශිෂ්ටත්වය)
+                <span className="heading-bullet" /> Academic Excellence
               </h3>
               <div className="history-simple-paragraphs">
                 {(s.historyAcademicText ||
@@ -540,7 +540,7 @@ export default function About({
             {/* Subsection 4: Beyond the Classroom */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> Beyond the Classroom (පන්ති කාමරයෙන් ඔබ්බට)
+                <span className="heading-bullet" /> Beyond the Classroom
               </h3>
               <div className="history-simple-paragraphs">
                 {(s.historyBeyondText ||
@@ -556,7 +556,7 @@ export default function About({
             {/* Subsection 5: A Proud Achievement — National Productivity Awards */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> A Proud Achievement — National Productivity Awards (අභිමානවත් ජයග්‍රහණය)
+                <span className="heading-bullet" /> A Proud Achievement — National Productivity Awards
               </h3>
               <div className="history-simple-paragraphs">
                 <p>
@@ -569,7 +569,7 @@ export default function About({
             {/* Subsection 6: Our School Environment */}
             <div className="history-simple-block">
               <h3 className="history-simple-heading">
-                <span className="heading-bullet" /> Our School Environment (අපගේ පාසල් පරිසරය)
+                <span className="heading-bullet" /> Our School Environment
               </h3>
               <div className="history-simple-paragraphs">
                 {(s.historyEnvironmentText ||
@@ -628,7 +628,7 @@ export default function About({
                   </div>
                   <h4 className="past-principal-name">{s.principalName || 'Mr. T. M. Premawansa'}</h4>
                   <div className="past-principal-meta">
-                    <span className="past-principal-role current-role">Incumbent Principal (වත්මන් විදුහල්පති)</span>
+                    <span className="past-principal-role current-role">Incumbent Principal</span>
                     <span className="past-principal-tenure">2024.01.08 – Present</span>
                   </div>
                 </div>

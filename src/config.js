@@ -157,7 +157,7 @@ export const DEFAULT_SCHOOL_CONFIG = {
     'For several years, the school has earned a reputation among the leading schools in the Gampaha Zone through the results of the G.C.E. (Ordinary Level) and G.C.E. (Advanced Level) examinations.\n\nOur aim is to produce disciplined, law-abiding citizens who can fearlessly face future challenges through co-curricular and extracurricular activities.',
   historyBeyondText:
     'Our students continuously achieve national and regional victories across diverse co-curricular and extracurricular fields, building leadership, character, and team spirit.\n\nKey activity spheres include Sports, Athletics and Aesthetics (Track & Field, Stage Drama, Music, Traditional Dance, and Literary Competitions), Science, Technology & Mathematics (STEM innovations, Science Olympiads, and IT exhibitions), Social Sciences (Parliamentary Debating, Commerce Society, and United Nations Assemblies), as well as Cadetting, Astronomy, Chess, Karate, Scouting, and Environmental Pioneers.',
-  historyAchievementTitle: 'A Proud Achievement (අභිමානවත් ජයග්‍රහණය)',
+  historyAchievementTitle: 'A Proud Achievement — National Productivity Awards',
   historyAchievementText:
     'Second Place in the Advanced Level Schools category at the National Productivity Awards Competition 2025/26, organized by the National Productivity Secretariat, for building a productivity culture within the school.',
   historyEnvironmentText:
