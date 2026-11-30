@@ -54,6 +54,53 @@ export default function Home({
 }) {
   const [isProductivityModalOpen, setIsProductivityModalOpen] = useState(false);
   const [selectedLightboxPhoto, setSelectedLightboxPhoto] = useState(null);
+  const [videoInView, setVideoInView] = useState(false);
+  const videoColRef = useRef(null);
+  const videoIframeRef = useRef(null);
+  const hasAutoplayTriggeredRef = useRef(false);
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) {
+      setVideoInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!hasAutoplayTriggeredRef.current) {
+            hasAutoplayTriggeredRef.current = true;
+            setVideoInView(true);
+          } else {
+            try {
+              videoIframeRef.current?.contentWindow?.postMessage(
+                JSON.stringify({ event: 'command', func: 'playVideo' }),
+                '*'
+              );
+            } catch {}
+          }
+        } else {
+          if (hasAutoplayTriggeredRef.current) {
+            try {
+              videoIframeRef.current?.contentWindow?.postMessage(
+                JSON.stringify({ event: 'command', func: 'pauseVideo' }),
+                '*'
+              );
+            } catch {}
+          }
+        }
+      },
+      { threshold: 0.25 }
+    );
+
+    if (videoColRef.current) {
+      observer.observe(videoColRef.current);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   const latestNews = (news || []).slice(0, 3);
   const latestSports = (sports || []).slice(0, 3);
@@ -61,10 +108,9 @@ export default function Home({
 
   const heroBg = settings.heroImage || '/Pictures/Front of School.jpeg';
 
-  const prodPhotos =
-    Array.isArray(settings.productivityPhotos) && settings.productivityPhotos.length > 0
-      ? settings.productivityPhotos
-      : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
+  const prodPhotos = Array.isArray(settings.productivityPhotos)
+    ? settings.productivityPhotos
+    : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
 
   return (
     <div className="page-home">
@@ -330,10 +376,14 @@ export default function Home({
           {/* Dual Showcase Grid: Video Player + Story & Pillars */}
           <div className="productivity-content-grid">
             {/* Left: Responsive Cinema Video Player */}
-            <div className="productivity-video-col">
+            <div className="productivity-video-col" ref={videoColRef}>
               <div className="productivity-video-frame">
                 <iframe
-                  src={getYouTubeEmbedUrl(settings.productivityVideoUrl || 'https://youtu.be/r1cWbnvVHao?si=qMkAmTCHn8aDzW_H')}
+                  ref={videoIframeRef}
+                  src={getYouTubeEmbedUrl(
+                    settings.productivityVideoUrl || 'https://youtu.be/r1cWbnvVHao?si=qMkAmTCHn8aDzW_H',
+                    videoInView
+                  )}
                   title="Thakshila College National Productivity Award Celebration Video"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen

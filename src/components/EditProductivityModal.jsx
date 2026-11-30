@@ -11,26 +11,38 @@ import {
   Sparkles,
   ExternalLink,
   CheckCircle2,
-  Eye
+  Eye,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-react';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
 import { compressImageFile } from '../utils/imageHelpers';
 
-export function getYouTubeEmbedUrl(url) {
-  if (!url) return 'https://www.youtube.com/embed/r1cWbnvVHao';
+export function getYouTubeEmbedUrl(url, autoplay = false) {
+  if (!url) {
+    const base = 'https://www.youtube.com/embed/r1cWbnvVHao';
+    return autoplay ? `${base}?autoplay=1&mute=1&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
+  }
   const str = String(url).trim();
+  let videoId = 'r1cWbnvVHao';
+
   const shortMatch = str.match(/youtu\.be\/([a-zA-Z0-9_-]+)/);
   if (shortMatch && shortMatch[1]) {
-    return `https://www.youtube.com/embed/${shortMatch[1]}`;
+    videoId = shortMatch[1];
+  } else {
+    const watchMatch = str.match(/[?&]v=([a-zA-Z0-9_-]+)/);
+    if (watchMatch && watchMatch[1]) {
+      videoId = watchMatch[1];
+    } else {
+      const embedMatch = str.match(/\/embed\/([a-zA-Z0-9_-]+)/);
+      if (embedMatch && embedMatch[1]) {
+        videoId = embedMatch[1];
+      }
+    }
   }
-  const watchMatch = str.match(/[?&]v=([a-zA-Z0-9_-]+)/);
-  if (watchMatch && watchMatch[1]) {
-    return `https://www.youtube.com/embed/${watchMatch[1]}`;
-  }
-  if (str.includes('/embed/')) {
-    return str.split('?')[0];
-  }
-  return 'https://www.youtube.com/embed/r1cWbnvVHao';
+
+  const base = `https://www.youtube.com/embed/${videoId}`;
+  return autoplay ? `${base}?autoplay=1&mute=1&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
 }
 
 export default function EditProductivityModal({
@@ -42,9 +54,11 @@ export default function EditProductivityModal({
   const [formData, setFormData] = useState({});
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef(null);
+  const itemFileInputRefs = useRef([]);
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !prevOpenRef.current) {
       const merged = { ...DEFAULT_SCHOOL_CONFIG, ...(settings || {}) };
       setFormData({
         productivityTitle:
@@ -68,7 +82,8 @@ export default function EditProductivityModal({
           : DEFAULT_SCHOOL_CONFIG.productivityPhotos || []
       });
     }
-  }, [isOpen, settings]);
+    prevOpenRef.current = isOpen;
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -96,6 +111,49 @@ export default function EditProductivityModal({
     } finally {
       e.target.value = '';
     }
+  };
+
+  const handleReplacePhotoFile = async (idx, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1200, 0.85);
+      if (compressed) {
+        setFormData((prev) => {
+          const copy = [...(prev.productivityPhotos || [])];
+          copy[idx] = { ...copy[idx], url: compressed };
+          return { ...prev, productivityPhotos: copy };
+        });
+      }
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleAddBlankPhoto = () => {
+    setFormData((prev) => ({
+      ...prev,
+      productivityPhotos: [
+        ...(prev.productivityPhotos || []),
+        {
+          id: `prod-photo-${Date.now()}`,
+          url: '/Pictures/Front of School.jpeg',
+          title: 'Campus Highlight',
+          caption: 'National Productivity Award moment.'
+        }
+      ]
+    }));
+  };
+
+  const handleMovePhoto = (idx, direction) => {
+    setFormData((prev) => {
+      const list = [...(prev.productivityPhotos || [])];
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= list.length) return prev;
+      const [item] = list.splice(idx, 1);
+      list.splice(targetIdx, 0, item);
+      return { ...prev, productivityPhotos: list };
+    });
   };
 
   const handleUpdatePhotoField = (idx, field, value) => {
@@ -239,14 +297,27 @@ export default function EditProductivityModal({
                 </p>
               </div>
 
-              <button
-                type="button"
-                className="btn-inline-add"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={14} />
-                <span>Upload New Photo</span>
-              </button>
+              <div className="card-header-btn-group" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-inline-add"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Upload image file from device"
+                >
+                  <Upload size={14} />
+                  <span>Upload Photo</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-inline-add"
+                  style={{ background: '#f1f5f9', color: '#1e293b', border: '1px solid #cbd5e1' }}
+                  onClick={handleAddBlankPhoto}
+                  title="Add photo card by URL or preset"
+                >
+                  <Plus size={14} />
+                  <span>Add Photo Card</span>
+                </button>
+              </div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -260,13 +331,31 @@ export default function EditProductivityModal({
               {(!formData.productivityPhotos || formData.productivityPhotos.length === 0) ? (
                 <div className="empty-photos-notice">
                   <CameraPlaceholder />
-                  <p>No custom photos added yet. Click <strong>Upload New Photo</strong> above to add award ceremony and celebration photos!</p>
+                  <p>No custom photos added yet. Click <strong>Upload Photo</strong> or <strong>Add Photo Card</strong> above to add award ceremony and celebration photos!</p>
                 </div>
               ) : (
                 formData.productivityPhotos.map((photo, idx) => (
                   <div key={photo.id || idx} className="repeater-row-card prod-photo-edit-card">
-                    <div className="prod-edit-thumb-wrap">
-                      <img src={photo.url} alt={photo.title || 'Productivity Photo'} />
+                    <div className="prod-thumb-and-upload">
+                      <div className="prod-edit-thumb-wrap">
+                        <img src={photo.url || '/Pictures/Front of School.jpeg'} alt={photo.title || 'Productivity Photo'} />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-replace-photo"
+                        onClick={() => itemFileInputRefs.current[idx]?.click()}
+                        title="Upload replacement image for this photo"
+                      >
+                        <Upload size={12} />
+                        <span>Change</span>
+                      </button>
+                      <input
+                        ref={(el) => (itemFileInputRefs.current[idx] = el)}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => handleReplacePhotoFile(idx, e)}
+                      />
                     </div>
 
                     <div className="prod-edit-fields-wrap">
@@ -280,6 +369,15 @@ export default function EditProductivityModal({
                         />
                       </div>
                       <div className="meta-field" style={{ marginTop: '6px' }}>
+                        <label>Photo Image URL / Path</label>
+                        <input
+                          type="text"
+                          value={photo.url || ''}
+                          onChange={(e) => handleUpdatePhotoField(idx, 'url', e.target.value)}
+                          placeholder="/Pictures/... or https://..."
+                        />
+                      </div>
+                      <div className="meta-field" style={{ marginTop: '6px' }}>
                         <label>Caption / Short Description</label>
                         <input
                           type="text"
@@ -290,14 +388,39 @@ export default function EditProductivityModal({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      className="btn-inline-del"
-                      onClick={() => handleDeletePhoto(idx)}
-                      title="Delete this photo"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="prod-photo-action-col">
+                      <button
+                        type="button"
+                        className="btn-inline-move"
+                        disabled={idx === 0}
+                        onClick={() => handleMovePhoto(idx, -1)}
+                        title="Move Up"
+                        style={{ opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? 'not-allowed' : 'pointer' }}
+                      >
+                        <ChevronUp size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-inline-move"
+                        disabled={idx === (formData.productivityPhotos || []).length - 1}
+                        onClick={() => handleMovePhoto(idx, 1)}
+                        title="Move Down"
+                        style={{
+                          opacity: idx === (formData.productivityPhotos || []).length - 1 ? 0.35 : 1,
+                          cursor: idx === (formData.productivityPhotos || []).length - 1 ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <ChevronDown size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-inline-del"
+                        onClick={() => handleDeletePhoto(idx)}
+                        title="Delete this photo"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

@@ -9522,27 +9522,85 @@ button {
 
 .prod-photo-edit-card {
   display: grid;
-  grid-template-columns: 110px 1fr 36px;
+  grid-template-columns: 120px 1fr 38px;
   gap: 14px;
-  align-items: center;
-  padding: 12px;
+  align-items: start;
+  padding: 14px;
   border-radius: 12px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
 }
 
+.prod-thumb-and-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
 .prod-edit-thumb-wrap {
-  width: 110px;
-  height: 80px;
+  width: 120px;
+  height: 85px;
   border-radius: 8px;
   overflow: hidden;
   background: #f1f5f9;
+  border: 1px solid #e2e8f0;
 }
 
 .prod-edit-thumb-wrap img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.btn-replace-photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #831843;
+  background: #fdf2f8;
+  border: 1px solid #fbcfe8;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-replace-photo:hover {
+  background: #fce7f3;
+  border-color: #f472b6;
+  color: #701a75;
+}
+
+.prod-photo-action-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-inline-move {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  border-radius: 6px;
+  width: 32px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-inline-move:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: #cbd5e1;
 }
 
 .prod-edit-fields-wrap {

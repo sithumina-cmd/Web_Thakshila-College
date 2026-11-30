@@ -207,7 +207,14 @@ export default function App() {
           const data = await res.json();
 
           // 1. SETTINGS: Merge DEFAULT < SERVER < USER LOCAL EDITS (User customizations never wiped on reload!)
-          const localSettings = getLocalItem('tcg_settings_offline', {});
+          const rawLocalSettings = getLocalItem('tcg_settings_offline', {});
+          const localSettings =
+            rawLocalSettings && rawLocalSettings.settings && typeof rawLocalSettings.settings === 'object'
+              ? { ...rawLocalSettings, ...rawLocalSettings.settings }
+              : { ...(rawLocalSettings || {}) };
+          delete localSettings.settings;
+          delete localSettings.success;
+
           const mergedSettings = {
             ...DEFAULT_SCHOOL_CONFIG,
             ...(data.settings || {}),
@@ -438,7 +445,12 @@ export default function App() {
       if (res.ok) {
         const saved = await res.json().catch(() => ({}));
         if (saved && typeof saved === 'object' && Object.keys(saved).length > 0) {
-          const finalMerged = { ...merged, ...saved };
+          const serverSettings =
+            saved.settings && typeof saved.settings === 'object' ? saved.settings : saved;
+          const cleanSettings = { ...serverSettings };
+          delete cleanSettings.success;
+          delete cleanSettings.settings;
+          const finalMerged = { ...merged, ...cleanSettings };
           setSettings(finalMerged);
           setLocalItem('tcg_settings_offline', finalMerged);
         }
