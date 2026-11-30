@@ -446,7 +446,6 @@ export default function About({
               <div>
                 <span className="section-eyebrow">FOUNDING HERITAGE, EVOLUTION &amp; PRESENT EXCELLENCE</span>
                 <h2>Our History and Present</h2>
-                <span className="section-sinhala-eyebrow">අපගේ ඉතිහාසය සහ වර්තමානය</span>
               </div>
             </div>
             {renderEditSectionBtn('history', 'Edit History & Present')}
@@ -592,7 +591,7 @@ export default function About({
                 <span className="heading-bullet" /> Past Principals
               </h3>
               <span className="past-principals-subtitle">
-                ආදි විදුහල්පති පරපුර (1992 – වර්තමානය)
+                1992 – Present
               </span>
             </div>
 

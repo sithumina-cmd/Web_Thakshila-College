@@ -718,7 +718,7 @@ export default function EditAboutModal({
               {/* Roll of Past Principals */}
               <div className="settings-section-card">
                 <div className="card-header-with-add">
-                  <h4>Roll of Past Principals (විදුහල්පති නාමාවලිය)</h4>
+                  <h4>Roll of Past Principals</h4>
                   <button
                     type="button"
                     className="btn-inline-add"
