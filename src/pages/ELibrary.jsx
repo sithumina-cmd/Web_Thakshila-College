@@ -22,6 +22,7 @@ import SchoolCrest from '../components/SchoolCrest';
 import { authFetch } from '../utils/api';
 import { INITIAL_RESOURCES } from '../config';
 import { generatePastPaperPdf } from '../utils/pdfGenerator';
+import { idbGet, idbSet, getLocalItem, setLocalItem } from '../utils/storage';
 
 const CATEGORIES = ['All', 'Past Papers', 'Term Test Papers', 'Model Papers', 'Study Notes'];
 const GRADES = [
@@ -32,6 +33,38 @@ const GRADES = [
   'General'
 ];
 
+function getDeletedResourceIds() {
+  const ids = getLocalItem('tcg_deleted_resource_ids', []);
+  return Array.isArray(ids) ? ids : [];
+}
+
+function recordDeletedResourceId(id) {
+  const current = getDeletedResourceIds();
+  if (!current.includes(id)) {
+    const next = [...current, id];
+    setLocalItem('tcg_deleted_resource_ids', next);
+  }
+}
+
+async function persistResourcesStorage(list) {
+  // 1. Always save FULL list (with full PDF base64 blobs) to IndexedDB (500MB+ capacity)
+  await idbSet('tcg_resources_offline', list);
+
+  // 2. Save slim version to localStorage for instant synchronous initial render (no quota errors)
+  try {
+    const slim = list.map((item) => {
+      if (item.fileBase64 && item.fileBase64.length > 500) {
+        const { fileBase64, ...rest } = item;
+        return { ...rest, hasOfflineBlob: true };
+      }
+      return item;
+    });
+    localStorage.setItem('tcg_resources_offline', JSON.stringify(slim));
+  } catch (err) {
+    console.warn('[ELibrary] localStorage quota reached, full data preserved in IndexedDB:', err);
+  }
+}
+
 export default function ELibrary({
   settings,
   currentUser,
@@ -41,16 +74,19 @@ export default function ELibrary({
   onOpenLoginModal,
   onLogout
 }) {
-  // Initialize immediately from localStorage or rich default resources
+  // Initialize immediately from localStorage or default resources (filtering out deleted items)
   const [resources, setResources] = useState(() => {
+    const deletedIds = getDeletedResourceIds();
     try {
       const saved = localStorage.getItem('tcg_resources_offline');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter((r) => !deletedIds.includes(r.id));
+        }
       }
     } catch {}
-    return INITIAL_RESOURCES;
+    return INITIAL_RESOURCES.filter((r) => !deletedIds.includes(r.id));
   });
 
   const [loading, setLoading] = useState(false);
@@ -76,25 +112,76 @@ export default function ELibrary({
 
   const fileInputRef = useRef(null);
 
-  // Background fetch to sync with server when reachable
+  // Load from IndexedDB and sync with server without wiping user's uploaded PDFs
   useEffect(() => {
     let isMounted = true;
-    async function syncResources() {
+
+    async function initAndSyncResources() {
+      const deletedIds = getDeletedResourceIds();
+
+      // 1. Load full offline resources from IndexedDB (preserves user-uploaded PDFs)
+      let activeList = [];
+      try {
+        const idbData = await idbGet('tcg_resources_offline');
+        if (Array.isArray(idbData) && idbData.length > 0) {
+          activeList = idbData.filter((r) => !deletedIds.includes(r.id));
+          if (isMounted) {
+            setResources(activeList);
+          }
+        }
+      } catch (err) {
+        console.warn('[ELibrary] IndexedDB read error:', err);
+      }
+
+      if (activeList.length === 0) {
+        activeList = INITIAL_RESOURCES.filter((r) => !deletedIds.includes(r.id));
+      }
+
+      // 2. Background sync with server if reachable, WITHOUT wiping local uploads!
       try {
         const res = await authFetch('/api/resources');
         const cType = res.headers.get('content-type') || '';
         if (res.ok && cType.includes('application/json')) {
-          const data = await res.json();
-          if (isMounted && Array.isArray(data) && data.length > 0) {
-            setResources(data);
-            localStorage.setItem('tcg_resources_offline', JSON.stringify(data));
+          const serverData = await res.json();
+          if (Array.isArray(serverData)) {
+            // Filter out any resource that was deleted by the user!
+            const validServer = serverData.filter((r) => !deletedIds.includes(r.id));
+
+            // Merge Map: preserve local user-uploaded files & custom PDFs!
+            const mergedMap = new Map();
+
+            // First add valid server items
+            validServer.forEach((item) => {
+              mergedMap.set(item.id, item);
+            });
+
+            // Overlay local items (user's uploaded PDFs and custom changes take priority!)
+            activeList.forEach((localItem) => {
+              if (!deletedIds.includes(localItem.id)) {
+                mergedMap.set(localItem.id, {
+                  ...(mergedMap.get(localItem.id) || {}),
+                  ...localItem
+                });
+              }
+            });
+
+            const mergedList = Array.from(mergedMap.values()).filter(
+              (r) => !deletedIds.includes(r.id)
+            );
+
+            if (isMounted) {
+              setResources(mergedList);
+              persistResourcesStorage(mergedList);
+            }
           }
         }
       } catch {
         // Keep persistent offline resources
       }
     }
-    syncResources();
+
+    initAndSyncResources();
+
     return () => {
       isMounted = false;
     };
@@ -173,8 +260,8 @@ export default function ELibrary({
     }
 
     setResources((prev) => {
-      const next = [createdResource, ...prev];
-      localStorage.setItem('tcg_resources_offline', JSON.stringify(next));
+      const next = [createdResource, ...prev.filter((r) => r.id !== createdResource.id)];
+      persistResourcesStorage(next);
       return next;
     });
 
@@ -197,13 +284,14 @@ export default function ELibrary({
 
   const handleDeleteResource = async (id) => {
     if (!window.confirm('Are you sure you want to remove this resource from the E-Library?')) return;
+    recordDeletedResourceId(id);
     try {
       await authFetch(`/api/resources/${id}`, { method: 'DELETE' });
     } catch {}
 
     setResources((prev) => {
       const next = prev.filter((r) => r.id !== id);
-      localStorage.setItem('tcg_resources_offline', JSON.stringify(next));
+      persistResourcesStorage(next);
       return next;
     });
     if (showToast) showToast('Resource removed from E-Library.');
@@ -238,18 +326,31 @@ export default function ELibrary({
         const next = prev.map((r) =>
           r.id === resource.id ? { ...r, downloads: (r.downloads || 0) + 1 } : r
         );
-        localStorage.setItem('tcg_resources_offline', JSON.stringify(next));
+        persistResourcesStorage(next);
         return next;
       });
       if (showToast) showToast(`Downloading "${fileName}"...`);
     };
 
-    // 1. If base64 file data exists in resource (uploaded via Admin)
-    if (resource.fileBase64) {
+    // 1. If base64 file data exists in resource or in IndexedDB full offline store
+    let activeBase64 = resource.fileBase64;
+    if (!activeBase64) {
       try {
-        const base64Part = String(resource.fileBase64).includes(',')
-          ? String(resource.fileBase64).split(',')[1]
-          : String(resource.fileBase64);
+        const idbList = await idbGet('tcg_resources_offline');
+        if (Array.isArray(idbList)) {
+          const match = idbList.find((r) => r.id === resource.id);
+          if (match && match.fileBase64) {
+            activeBase64 = match.fileBase64;
+          }
+        }
+      } catch {}
+    }
+
+    if (activeBase64) {
+      try {
+        const base64Part = String(activeBase64).includes(',')
+          ? String(activeBase64).split(',')[1]
+          : String(activeBase64);
         const byteChars = atob(base64Part);
         const byteNumbers = new Array(byteChars.length);
         for (let i = 0; i < byteChars.length; i++) {
@@ -259,7 +360,9 @@ export default function ELibrary({
         const blob = new Blob([byteArray], { type: resource.mimeType || 'application/pdf' });
         triggerDownload(blob, resource.fileName || `${resource.title}.pdf`);
         return;
-      } catch {}
+      } catch (err) {
+        console.error('Error decoding base64 PDF:', err);
+      }
     }
 
     // 2. Try server download endpoint
