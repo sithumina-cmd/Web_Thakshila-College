@@ -222,27 +222,38 @@ export default function Home({
 
       {/* 
         ============================================================
-        5. VISION & MISSION SECTION (Directly following Stats)
+        5. SCHOOL LOGO SECTION
         ============================================================
       */}
-      <section className="home-vision-mission-section container">
+      <section className="home-school-logo-section container">
         <div className="section-heading-center">
+          <h2 className="section-title">School Logo</h2>
           {/* Dual Crests: School Logo & National Productivity Award Logo */}
           <div className="vm-heading-logos">
             <img
-              src="/Pictures/School Logo.png"
+              src={settings.schoolLogo || '/Pictures/School Logo.png'}
               alt="Thakshila College Crest"
               className="vm-header-logo school-crest"
               title="Thakshila College Crest"
             />
             <div className="vm-logos-divider" aria-hidden="true" />
             <img
-              src="/Pictures/Productivity Logo.png"
+              src={settings.productivityLogo || '/Pictures/Productivity Logo.png'}
               alt="Beyond the Best — Thakshila College Gampaha"
               className="vm-header-logo productivity-crest"
               title="Beyond the Best — Thakshila College Gampaha"
             />
           </div>
+        </div>
+      </section>
+
+      {/* 
+        ============================================================
+        6. VISION & MISSION SECTION (Directly following School Logo)
+        ============================================================
+      */}
+      <section className="home-vision-mission-section container">
+        <div className="section-heading-center">
           <h2 className="section-title">Our Vision & Mission</h2>
           <p className="section-subtext">
             Guiding Thakshila College towards academic supremacy, disciplined leadership, and moral integrity.

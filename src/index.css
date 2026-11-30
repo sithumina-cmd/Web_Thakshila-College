@@ -728,10 +728,21 @@ button {
 }
 
 /* =========================================================
+   HOME SCHOOL LOGO SECTION
+   ========================================================= */
+.home-school-logo-section {
+  padding: 48px 20px 8px;
+}
+
+.home-school-logo-section .section-title {
+  margin-bottom: 8px;
+}
+
+/* =========================================================
    HOME VISION & MISSION SECTION (AFTER STATS STRIP)
    ========================================================= */
 .home-vision-mission-section {
-  padding: 52px 20px 24px;
+  padding: 36px 20px 24px;
 }
 
 /* =========================================================
