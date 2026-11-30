@@ -102,17 +102,37 @@ export function getLocalItem(key, fallback = null) {
 
 /**
  * Multi-layer persistent write (localStorage + IndexedDB).
- * If localStorage quota is exceeded (e.g. large principal portraits or PDFs),
+ * If localStorage quota is exceeded (e.g. large principal portraits, photos, or PDFs),
  * the error is caught safely and full data is guaranteed to survive in IndexedDB!
  */
 export function setLocalItem(key, value) {
+  // If settings contains heavy productivity photos, save dedicated IndexedDB copy
+  if (key === 'tcg_settings_offline' && value && Array.isArray(value.productivityPhotos)) {
+    idbSet('tcg_productivity_photos_offline', value.productivityPhotos).catch(() => {});
+  }
+
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
-    console.warn(`[Storage] localStorage write for "${key}" exceeded quota. Relying on IndexedDB storage.`, err.message);
+    // If writing full settings failed due to localStorage 5MB quota, try writing a slim version
+    if (key === 'tcg_settings_offline' && value && typeof value === 'object') {
+      try {
+        const slimSettings = { ...value };
+        if (Array.isArray(slimSettings.productivityPhotos)) {
+          slimSettings.productivityPhotos = slimSettings.productivityPhotos.map((p) => {
+            if (p.url && p.url.startsWith('data:') && p.url.length > 500) {
+              return { ...p, url: '', hasOfflineBlob: true };
+            }
+            return p;
+          });
+        }
+        localStorage.setItem(key, JSON.stringify(slimSettings));
+      } catch {}
+    }
+    console.warn(`[Storage] localStorage write for "${key}" exceeded quota. Full data safely persisted in IndexedDB.`, err.message);
   }
 
-  // Always write to IndexedDB asynchronously
+  // Always write full data to IndexedDB asynchronously
   idbSet(key, value).catch(() => {});
 }
 
@@ -127,7 +147,8 @@ const DELETED_KEYS_MAP = {
   sports: 'tcg_deleted_sports_ids',
   diary: 'tcg_deleted_diary_ids',
   principals: 'tcg_deleted_principals_ids',
-  resources: 'tcg_deleted_resource_ids'
+  resources: 'tcg_deleted_resource_ids',
+  productivityPhotos: 'tcg_deleted_productivity_photo_ids'
 };
 
 /**

@@ -200,17 +200,31 @@ export default function App() {
       let activePrincipals = null;
 
       try {
-        const [idbSettings, idbNews, idbSports, idbDiary, idbPrincipals] = await Promise.all([
+        const [idbSettings, idbNews, idbSports, idbDiary, idbPrincipals, idbProdPhotos] = await Promise.all([
           idbGet('tcg_settings_offline'),
           idbGet('tcg_news_offline'),
           idbGet('tcg_sports_offline'),
           idbGet('tcg_diary_offline'),
-          idbGet('tcg_principals_offline')
+          idbGet('tcg_principals_offline'),
+          idbGet('tcg_productivity_photos_offline')
         ]);
 
+        let activeProdPhotos = null;
+        if (Array.isArray(idbProdPhotos)) {
+          activeProdPhotos = filterOutDeletedEntities('productivityPhotos', idbProdPhotos);
+        } else if (idbSettings && Array.isArray(idbSettings.productivityPhotos)) {
+          activeProdPhotos = filterOutDeletedEntities('productivityPhotos', idbSettings.productivityPhotos);
+        }
+
         if (idbSettings && typeof idbSettings === 'object' && Object.keys(idbSettings).length > 0) {
-          activeSettings = idbSettings;
-          if (isMounted) setSettings((prev) => ({ ...prev, ...idbSettings }));
+          activeSettings = {
+            ...idbSettings,
+            ...(activeProdPhotos !== null ? { productivityPhotos: activeProdPhotos } : {})
+          };
+          if (isMounted) setSettings((prev) => ({ ...prev, ...activeSettings }));
+        } else if (activeProdPhotos !== null) {
+          activeSettings = { productivityPhotos: activeProdPhotos };
+          if (isMounted) setSettings((prev) => ({ ...prev, productivityPhotos: activeProdPhotos }));
         }
         if (Array.isArray(idbNews)) {
           const filtered = filterOutDeletedEntities('news', idbNews);
@@ -253,10 +267,24 @@ export default function App() {
           delete cleanLocalSettings.settings;
           delete cleanLocalSettings.success;
 
+          // Resolve productivity photos with priority:
+          // Local/IndexedDB user photos > server photos > default config (all filtered against deleted IDs)
+          let finalProdPhotos = [];
+          if (Array.isArray(activeSettings?.productivityPhotos)) {
+            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', activeSettings.productivityPhotos);
+          } else if (Array.isArray(cleanLocalSettings.productivityPhotos)) {
+            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', cleanLocalSettings.productivityPhotos);
+          } else if (Array.isArray(data.settings?.productivityPhotos)) {
+            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', data.settings.productivityPhotos);
+          } else {
+            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', DEFAULT_SCHOOL_CONFIG.productivityPhotos || []);
+          }
+
           const mergedSettings = {
             ...DEFAULT_SCHOOL_CONFIG,
             ...(data.settings || {}),
-            ...cleanLocalSettings
+            ...cleanLocalSettings,
+            productivityPhotos: finalProdPhotos
           };
           if (isMounted) setSettings(mergedSettings);
           setLocalItem('tcg_settings_offline', mergedSettings);
@@ -485,6 +513,20 @@ export default function App() {
   const handleSaveSettings = async (updatedFields) => {
     // 1. Immediately update state and multi-layer persistent storage (IndexedDB + localStorage)
     const merged = { ...settings, ...updatedFields };
+
+    // Productivity Photos: permanently track any deleted photos and save to dedicated offline key
+    if (Array.isArray(updatedFields.productivityPhotos)) {
+      const newPhotoIds = new Set(updatedFields.productivityPhotos.map((p) => p.id).filter(Boolean));
+      (settings.productivityPhotos || DEFAULT_SCHOOL_CONFIG.productivityPhotos || []).forEach((p) => {
+        if (p.id && !newPhotoIds.has(p.id)) {
+          recordDeletedEntityId('productivityPhotos', p.id);
+        }
+      });
+      const filteredPhotos = filterOutDeletedEntities('productivityPhotos', updatedFields.productivityPhotos);
+      merged.productivityPhotos = filteredPhotos;
+      setLocalItem('tcg_productivity_photos_offline', filteredPhotos);
+    }
+
     setSettings(merged);
     setLocalItem('tcg_settings_offline', merged);
 
@@ -525,7 +567,13 @@ export default function App() {
           const cleanSettings = { ...serverSettings };
           delete cleanSettings.success;
           delete cleanSettings.settings;
-          const finalMerged = { ...merged, ...cleanSettings };
+
+          // User's local customizations and uploaded photos ALWAYS take precedence over server data
+          const finalMerged = {
+            ...cleanSettings,
+            ...merged,
+            ...(updatedFields.productivityPhotos ? { productivityPhotos: merged.productivityPhotos } : {})
+          };
           setSettings(finalMerged);
           setLocalItem('tcg_settings_offline', finalMerged);
         }

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
 import { compressImageFile } from '../utils/imageHelpers';
+import { filterOutDeletedEntities, recordDeletedEntityId } from '../utils/storage';
 
 export function getYouTubeEmbedUrl(url, autoplay = false) {
   if (!url) {
@@ -60,6 +61,11 @@ export default function EditProductivityModal({
   useEffect(() => {
     if (isOpen && !prevOpenRef.current) {
       const merged = { ...DEFAULT_SCHOOL_CONFIG, ...(settings || {}) };
+      const rawPhotos = Array.isArray(merged.productivityPhotos)
+        ? merged.productivityPhotos
+        : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
+      const activePhotos = filterOutDeletedEntities('productivityPhotos', rawPhotos);
+
       setFormData({
         productivityTitle:
           merged.productivityTitle ||
@@ -77,9 +83,7 @@ export default function EditProductivityModal({
           merged.productivityDesc ||
           DEFAULT_SCHOOL_CONFIG.productivityDesc ||
           '',
-        productivityPhotos: Array.isArray(merged.productivityPhotos) && merged.productivityPhotos.length > 0
-          ? merged.productivityPhotos.map((p) => ({ ...p }))
-          : DEFAULT_SCHOOL_CONFIG.productivityPhotos || []
+        productivityPhotos: activePhotos.map((p) => ({ ...p }))
       });
     }
     prevOpenRef.current = isOpen;
@@ -121,7 +125,15 @@ export default function EditProductivityModal({
       if (compressed) {
         setFormData((prev) => {
           const copy = [...(prev.productivityPhotos || [])];
-          copy[idx] = { ...copy[idx], url: compressed };
+          const oldPhoto = copy[idx];
+          if (oldPhoto && oldPhoto.id && oldPhoto.id.startsWith('prod-photo-') && oldPhoto.id.length <= 13) {
+            recordDeletedEntityId('productivityPhotos', oldPhoto.id);
+          }
+          copy[idx] = {
+            ...oldPhoto,
+            id: `prod-photo-${Date.now()}-${idx}`,
+            url: compressed
+          };
           return { ...prev, productivityPhotos: copy };
         });
       }
@@ -165,6 +177,10 @@ export default function EditProductivityModal({
   };
 
   const handleDeletePhoto = (idx) => {
+    const target = (formData.productivityPhotos || [])[idx];
+    if (target && target.id) {
+      recordDeletedEntityId('productivityPhotos', target.id);
+    }
     setFormData((prev) => ({
       ...prev,
       productivityPhotos: (prev.productivityPhotos || []).filter((_, i) => i !== idx)
@@ -175,6 +191,13 @@ export default function EditProductivityModal({
     e.preventDefault();
     setSaving(true);
     try {
+      // Record any default photos that were removed by the user as permanently deleted
+      const currentIds = new Set((formData.productivityPhotos || []).map((p) => p.id).filter(Boolean));
+      (DEFAULT_SCHOOL_CONFIG.productivityPhotos || []).forEach((def) => {
+        if (def.id && !currentIds.has(def.id)) {
+          recordDeletedEntityId('productivityPhotos', def.id);
+        }
+      });
       await onSaveSettings(formData);
       onClose();
     } finally {
