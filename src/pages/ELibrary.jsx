@@ -22,7 +22,15 @@ import SchoolCrest from '../components/SchoolCrest';
 import { authFetch } from '../utils/api';
 import { INITIAL_RESOURCES } from '../config';
 import { generatePastPaperPdf } from '../utils/pdfGenerator';
-import { idbGet, idbSet, getLocalItem, setLocalItem } from '../utils/storage';
+import {
+  idbGet,
+  idbSet,
+  getLocalItem,
+  setLocalItem,
+  getDeletedEntityIds,
+  recordDeletedEntityId,
+  filterOutDeletedEntities
+} from '../utils/storage';
 
 const CATEGORIES = ['All', 'Past Papers', 'Term Test Papers', 'Model Papers', 'Study Notes'];
 const GRADES = [
@@ -34,16 +42,11 @@ const GRADES = [
 ];
 
 function getDeletedResourceIds() {
-  const ids = getLocalItem('tcg_deleted_resource_ids', []);
-  return Array.isArray(ids) ? ids : [];
+  return getDeletedEntityIds('resources');
 }
 
 function recordDeletedResourceId(id) {
-  const current = getDeletedResourceIds();
-  if (!current.includes(id)) {
-    const next = [...current, id];
-    setLocalItem('tcg_deleted_resource_ids', next);
-  }
+  recordDeletedEntityId('resources', id);
 }
 
 async function persistResourcesStorage(list) {
@@ -76,17 +79,16 @@ export default function ELibrary({
 }) {
   // Initialize immediately from localStorage or default resources (filtering out deleted items)
   const [resources, setResources] = useState(() => {
-    const deletedIds = getDeletedResourceIds();
     try {
       const saved = localStorage.getItem('tcg_resources_offline');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.filter((r) => !deletedIds.includes(r.id));
+        if (Array.isArray(parsed)) {
+          return filterOutDeletedEntities('resources', parsed);
         }
       }
     } catch {}
-    return INITIAL_RESOURCES.filter((r) => !deletedIds.includes(r.id));
+    return filterOutDeletedEntities('resources', INITIAL_RESOURCES);
   });
 
   const [loading, setLoading] = useState(false);
@@ -117,14 +119,12 @@ export default function ELibrary({
     let isMounted = true;
 
     async function initAndSyncResources() {
-      const deletedIds = getDeletedResourceIds();
-
       // 1. Load full offline resources from IndexedDB (preserves user-uploaded PDFs)
-      let activeList = [];
+      let activeList = null;
       try {
         const idbData = await idbGet('tcg_resources_offline');
-        if (Array.isArray(idbData) && idbData.length > 0) {
-          activeList = idbData.filter((r) => !deletedIds.includes(r.id));
+        if (Array.isArray(idbData)) {
+          activeList = filterOutDeletedEntities('resources', idbData);
           if (isMounted) {
             setResources(activeList);
           }
@@ -133,8 +133,11 @@ export default function ELibrary({
         console.warn('[ELibrary] IndexedDB read error:', err);
       }
 
-      if (activeList.length === 0) {
-        activeList = INITIAL_RESOURCES.filter((r) => !deletedIds.includes(r.id));
+      if (activeList === null) {
+        activeList = filterOutDeletedEntities('resources', INITIAL_RESOURCES);
+        if (isMounted) {
+          setResources(activeList);
+        }
       }
 
       // 2. Background sync with server if reachable, WITHOUT wiping local uploads!
@@ -145,7 +148,7 @@ export default function ELibrary({
           const serverData = await res.json();
           if (Array.isArray(serverData)) {
             // Filter out any resource that was deleted by the user!
-            const validServer = serverData.filter((r) => !deletedIds.includes(r.id));
+            const validServer = filterOutDeletedEntities('resources', serverData);
 
             // Merge Map: preserve local user-uploaded files & custom PDFs!
             const mergedMap = new Map();
@@ -156,18 +159,14 @@ export default function ELibrary({
             });
 
             // Overlay local items (user's uploaded PDFs and custom changes take priority!)
-            activeList.forEach((localItem) => {
-              if (!deletedIds.includes(localItem.id)) {
-                mergedMap.set(localItem.id, {
-                  ...(mergedMap.get(localItem.id) || {}),
-                  ...localItem
-                });
-              }
+            (activeList || []).forEach((localItem) => {
+              mergedMap.set(localItem.id, {
+                ...(mergedMap.get(localItem.id) || {}),
+                ...localItem
+              });
             });
 
-            const mergedList = Array.from(mergedMap.values()).filter(
-              (r) => !deletedIds.includes(r.id)
-            );
+            const mergedList = filterOutDeletedEntities('resources', Array.from(mergedMap.values()));
 
             if (isMounted) {
               setResources(mergedList);
@@ -175,8 +174,8 @@ export default function ELibrary({
             }
           }
         }
-      } catch {
-        // Keep persistent offline resources
+      } catch (err) {
+        console.warn('[ELibrary] Server sync offline fallback:', err);
       }
     }
 

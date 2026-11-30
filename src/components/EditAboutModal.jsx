@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
 import { compressImageFile } from '../utils/imageHelpers';
+import { filterOutDeletedEntities } from '../utils/storage';
 
 function ImageFieldControl({ label, value, onChange, presets = [] }) {
   const fileRef = useRef(null);
@@ -161,11 +162,11 @@ export default function EditAboutModal({
         historyOverview: merged.historyOverview,
         historyImage: merged.historyImage,
         historyImageCaption: merged.historyImageCaption,
-        pastPrincipals: Array.isArray(merged.pastPrincipals) && merged.pastPrincipals.length > 0
-          ? merged.pastPrincipals.map((p) => ({ ...p }))
-          : Array.isArray(merged.principals) && merged.principals.length > 0
-          ? merged.principals.map((p) => ({ ...p }))
-          : DEFAULT_SCHOOL_CONFIG.pastPrincipals || [],
+        pastPrincipals: Array.isArray(merged.pastPrincipals)
+          ? filterOutDeletedEntities('principals', merged.pastPrincipals).map((p) => ({ ...p }))
+          : Array.isArray(merged.principals)
+          ? filterOutDeletedEntities('principals', merged.principals).map((p) => ({ ...p }))
+          : filterOutDeletedEntities('principals', DEFAULT_SCHOOL_CONFIG.pastPrincipals || []).map((p) => ({ ...p })),
 
         // 5. School Identity
         schoolLogo: merged.schoolLogo,

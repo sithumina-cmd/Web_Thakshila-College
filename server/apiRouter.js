@@ -43,6 +43,7 @@ apiApp.use((req, res, next) => {
 
 let inMemoryDb = null;
 const TMP_DB_PATH = path.join(os.tmpdir(), 'tcg_db.json');
+const TMP_RESOURCES_PATH = path.join(os.tmpdir(), 'tcg_resources.json');
 
 function readDb() {
   if (inMemoryDb) {
@@ -143,17 +144,30 @@ function createSamplePdfBuffer(title, infoLines) {
 let inMemoryResourcesStore = null;
 
 function readResourcesStore() {
-  if (inMemoryResourcesStore && inMemoryResourcesStore.length > 0) {
+  if (inMemoryResourcesStore !== null) {
     return inMemoryResourcesStore;
   }
   try {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   } catch {}
 
+  // 1. Check temporary storage first (for serverless environments)
+  try {
+    if (fs.existsSync(TMP_RESOURCES_PATH)) {
+      const raw = fs.readFileSync(TMP_RESOURCES_PATH, 'utf-8');
+      const list = JSON.parse(raw);
+      if (Array.isArray(list)) {
+        inMemoryResourcesStore = list;
+        return inMemoryResourcesStore;
+      }
+    }
+  } catch {}
+
+  // 2. Check committed resources.json
   if (fs.existsSync(RESOURCES_DB_PATH)) {
     try {
       const list = JSON.parse(fs.readFileSync(RESOURCES_DB_PATH, 'utf-8'));
-      if (Array.isArray(list) && list.length > 0) {
+      if (Array.isArray(list)) {
         inMemoryResourcesStore = list;
         return inMemoryResourcesStore;
       }
@@ -300,6 +314,9 @@ function writeResourcesStore(list) {
   } catch (err) {
     // Read-only serverless environment fallback
   }
+  try {
+    fs.writeFileSync(TMP_RESOURCES_PATH, JSON.stringify(list, null, 2), 'utf-8');
+  } catch {}
 }
 
 // ============================================================
@@ -940,11 +957,7 @@ apiApp.delete('/api/resources/:id', requireAdminOrDev, (req, res) => {
   const list = readResourcesStore();
   const target = list.find((r) => r.id === id);
 
-  if (!target) {
-    return res.status(404).json({ error: 'Resource not found.' });
-  }
-
-  if (target.storedFile) {
+  if (target && target.storedFile) {
     try {
       const filePath = path.join(UPLOADS_DIR, path.basename(target.storedFile));
       if (fs.existsSync(filePath)) {
@@ -1109,14 +1122,8 @@ apiApp.put('/api/news/:id', requireAdminOrDev, (req, res) => {
 apiApp.delete('/api/news/:id', requireAdminOrDev, (req, res) => {
   const db = readDb();
   const { id } = req.params;
-  const initialLen = (db.news || []).length;
   db.news = (db.news || []).filter((n) => n.id !== id);
   db.posts = db.news;
-
-  if (db.news.length === initialLen) {
-    return res.status(404).json({ error: 'News item not found.' });
-  }
-
   writeDb(db);
   res.json({ success: true, id });
 });
@@ -1212,13 +1219,7 @@ apiApp.put('/api/sports/:id', requireAdminOrDev, (req, res) => {
 apiApp.delete('/api/sports/:id', requireAdminOrDev, (req, res) => {
   const db = readDb();
   const { id } = req.params;
-  const initialLen = (db.sports || []).length;
   db.sports = (db.sports || []).filter((s) => s.id !== id);
-
-  if (db.sports.length === initialLen) {
-    return res.status(404).json({ error: 'Sports post not found.' });
-  }
-
   writeDb(db);
   res.json({ success: true, id });
 });
@@ -1310,13 +1311,7 @@ apiApp.put('/api/diary/:id', requireAdminOrDev, (req, res) => {
 apiApp.delete('/api/diary/:id', requireAdminOrDev, (req, res) => {
   const db = readDb();
   const { id } = req.params;
-  const initialLen = (db.diary || []).length;
   db.diary = (db.diary || []).filter((d) => d.id !== id);
-
-  if (db.diary.length === initialLen) {
-    return res.status(404).json({ error: 'Diary entry not found.' });
-  }
-
   writeDb(db);
   res.json({ success: true, id });
 });

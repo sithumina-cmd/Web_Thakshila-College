@@ -2,8 +2,12 @@
  * Thakshila College - Gampaha | Resilient Multi-Tier Persistent Storage
  * ---------------------------------------------------------------------
  * Combines synchronous localStorage (for instant initial render) with
- * asynchronous IndexedDB (to store large compressed images and photos
+ * asynchronous IndexedDB (to store large compressed images, photos & PDFs
  * without hitting the browser's 5MB localStorage quota limit).
+ *
+ * Provides universal deleted-item tracking across all entities (News, Sports,
+ * Diary, Principals, Resources/E-Library) so deleted sample/checking items
+ * NEVER resurrect on reload, git push, or server sync.
  */
 
 const IDB_DB_NAME = 'tcg_school_web_portal_db';
@@ -98,7 +102,7 @@ export function getLocalItem(key, fallback = null) {
 
 /**
  * Multi-layer persistent write (localStorage + IndexedDB).
- * If localStorage quota is exceeded (e.g. large principal portraits),
+ * If localStorage quota is exceeded (e.g. large principal portraits or PDFs),
  * the error is caught safely and full data is guaranteed to survive in IndexedDB!
  */
 export function setLocalItem(key, value) {
@@ -110,4 +114,79 @@ export function setLocalItem(key, value) {
 
   // Always write to IndexedDB asynchronously
   idbSet(key, value).catch(() => {});
+}
+
+// ============================================================
+// UNIVERSAL DELETION TRACKING SYSTEM
+// ============================================================
+// Prevents deleted sample/checking data or deleted user posts
+// from ever reappearing upon server sync, page reload, or git push.
+
+const DELETED_KEYS_MAP = {
+  news: 'tcg_deleted_news_ids',
+  sports: 'tcg_deleted_sports_ids',
+  diary: 'tcg_deleted_diary_ids',
+  principals: 'tcg_deleted_principals_ids',
+  resources: 'tcg_deleted_resource_ids'
+};
+
+/**
+ * Get all permanently deleted IDs for a given entity
+ */
+export function getDeletedEntityIds(entityKey) {
+  const storageKey = DELETED_KEYS_MAP[entityKey] || `tcg_deleted_${entityKey}_ids`;
+  const ids = getLocalItem(storageKey, []);
+  return Array.isArray(ids) ? ids : [];
+}
+
+/**
+ * Record a deleted ID permanently so it can never resurrect
+ */
+export function recordDeletedEntityId(entityKey, id) {
+  if (!id) return;
+  const storageKey = DELETED_KEYS_MAP[entityKey] || `tcg_deleted_${entityKey}_ids`;
+  const current = getDeletedEntityIds(entityKey);
+  if (!current.includes(id)) {
+    const next = [...current, id];
+    setLocalItem(storageKey, next);
+  }
+}
+
+/**
+ * Check if an item has been deleted by the user
+ */
+export function isEntityDeleted(entityKey, id) {
+  if (!id) return false;
+  return getDeletedEntityIds(entityKey).includes(id);
+}
+
+/**
+ * Filter an array of entity objects against deleted IDs
+ */
+export function filterOutDeletedEntities(entityKey, list) {
+  if (!Array.isArray(list)) return [];
+  const deletedIds = getDeletedEntityIds(entityKey);
+  if (deletedIds.length === 0) return list;
+  return list.filter((item) => {
+    const itemId = item && (item.id || item._id);
+    return !deletedIds.includes(itemId);
+  });
+}
+
+/**
+ * Hydrate deleted IDs from IndexedDB into localStorage on startup
+ */
+export async function hydrateDeletedIdsFromIndexedDB() {
+  const entityKeys = Object.keys(DELETED_KEYS_MAP);
+  for (const k of entityKeys) {
+    const storageKey = DELETED_KEYS_MAP[k];
+    try {
+      const idbIds = await idbGet(storageKey);
+      if (Array.isArray(idbIds) && idbIds.length > 0) {
+        const localIds = getLocalItem(storageKey, []);
+        const merged = Array.from(new Set([...localIds, ...idbIds]));
+        setLocalItem(storageKey, merged);
+      }
+    } catch {}
+  }
 }

@@ -35,6 +35,7 @@ import {
 import SchoolCrest from '../components/SchoolCrest';
 import EditAboutModal from '../components/EditAboutModal';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
+import { filterOutDeletedEntities } from '../utils/storage';
 
 export default function About({
   settings,
@@ -52,14 +53,15 @@ export default function About({
       ? s.academicSections
       : DEFAULT_SCHOOL_CONFIG.academicSections;
 
-  const pastPrincipals =
-    Array.isArray(s.pastPrincipals) && s.pastPrincipals.length > 0
-      ? s.pastPrincipals
-      : Array.isArray(principals) && principals.length > 0
-      ? principals
-      : Array.isArray(s.principals) && s.principals.length > 0
-      ? s.principals
-      : DEFAULT_SCHOOL_CONFIG.pastPrincipals || [];
+  const rawPrincipals = Array.isArray(principals)
+    ? principals
+    : Array.isArray(s.pastPrincipals)
+    ? s.pastPrincipals
+    : Array.isArray(s.principals)
+    ? s.principals
+    : DEFAULT_SCHOOL_CONFIG.pastPrincipals || [];
+
+  const pastPrincipals = filterOutDeletedEntities('principals', rawPrincipals);
 
   const notableAccomplishments =
     Array.isArray(s.notableAccomplishments) && s.notableAccomplishments.length > 0

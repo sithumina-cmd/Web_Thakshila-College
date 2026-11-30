@@ -27,7 +27,11 @@ import {
 import {
   getLocalItem,
   setLocalItem,
-  idbGet
+  idbGet,
+  getDeletedEntityIds,
+  recordDeletedEntityId,
+  filterOutDeletedEntities,
+  hydrateDeletedIdsFromIndexedDB
 } from './utils/storage';
 
 import {
@@ -49,19 +53,19 @@ export default function App() {
   });
   const [news, setNews] = useState(() => {
     const local = getLocalItem('tcg_news_offline', null);
-    return Array.isArray(local) && local.length > 0 ? local : INITIAL_NEWS;
+    return filterOutDeletedEntities('news', Array.isArray(local) ? local : INITIAL_NEWS);
   });
   const [sports, setSports] = useState(() => {
     const local = getLocalItem('tcg_sports_offline', null);
-    return Array.isArray(local) ? local : (INITIAL_SPORTS || []);
+    return filterOutDeletedEntities('sports', Array.isArray(local) ? local : (INITIAL_SPORTS || []));
   });
   const [diary, setDiary] = useState(() => {
     const local = getLocalItem('tcg_diary_offline', null);
-    return Array.isArray(local) && local.length > 0 ? local : INITIAL_DIARY;
+    return filterOutDeletedEntities('diary', Array.isArray(local) ? local : INITIAL_DIARY);
   });
   const [principals, setPrincipals] = useState(() => {
     const local = getLocalItem('tcg_principals_offline', null);
-    return Array.isArray(local) && local.length > 0 ? local : DEFAULT_PAST_PRINCIPALS;
+    return filterOutDeletedEntities('principals', Array.isArray(local) ? local : DEFAULT_PAST_PRINCIPALS);
   });
 
   // Cryptographic Server-Verified Authentication State
@@ -178,96 +182,159 @@ export default function App() {
     };
   }, []);
 
-  // Hydrate large media and customizations from IndexedDB on startup
+  // Unified startup hydration and server synchronization
+  // Reads IndexedDB first (to avoid QuotaExceeded race conditions), hydrates deleted IDs,
+  // and merges server data without resurrecting deleted items or overwriting user content!
   useEffect(() => {
-    async function hydrateFromIndexedDB() {
+    let isMounted = true;
+
+    async function initializeAndSyncData() {
+      // 1. Hydrate all deleted entity IDs from IndexedDB into memory & localStorage
+      await hydrateDeletedIdsFromIndexedDB();
+
+      // 2. Hydrate full media and customizations from IndexedDB (preserves large photos & portraits)
+      let activeSettings = null;
+      let activeNews = null;
+      let activeSports = null;
+      let activeDiary = null;
+      let activePrincipals = null;
+
       try {
-        const idbSettings = await idbGet('tcg_settings_offline');
+        const [idbSettings, idbNews, idbSports, idbDiary, idbPrincipals] = await Promise.all([
+          idbGet('tcg_settings_offline'),
+          idbGet('tcg_news_offline'),
+          idbGet('tcg_sports_offline'),
+          idbGet('tcg_diary_offline'),
+          idbGet('tcg_principals_offline')
+        ]);
+
         if (idbSettings && typeof idbSettings === 'object' && Object.keys(idbSettings).length > 0) {
-          setSettings((prev) => ({ ...prev, ...idbSettings }));
+          activeSettings = idbSettings;
+          if (isMounted) setSettings((prev) => ({ ...prev, ...idbSettings }));
         }
-        const idbPrincipals = await idbGet('tcg_principals_offline');
-        if (Array.isArray(idbPrincipals) && idbPrincipals.length > 0) {
-          setPrincipals(idbPrincipals);
+        if (Array.isArray(idbNews)) {
+          const filtered = filterOutDeletedEntities('news', idbNews);
+          activeNews = filtered;
+          if (isMounted) setNews(filtered);
+        }
+        if (Array.isArray(idbSports)) {
+          const filtered = filterOutDeletedEntities('sports', idbSports);
+          activeSports = filtered;
+          if (isMounted) setSports(filtered);
+        }
+        if (Array.isArray(idbDiary)) {
+          const filtered = filterOutDeletedEntities('diary', idbDiary);
+          activeDiary = filtered;
+          if (isMounted) setDiary(filtered);
+        }
+        if (Array.isArray(idbPrincipals)) {
+          const filtered = filterOutDeletedEntities('principals', idbPrincipals);
+          activePrincipals = filtered;
+          if (isMounted) setPrincipals(filtered);
         }
       } catch (err) {
-        console.warn('IndexedDB hydration error:', err);
+        console.warn('[App] IndexedDB hydration error:', err);
       }
-    }
-    hydrateFromIndexedDB();
-  }, []);
 
-  // Fetch initial data from Express Backend and merge cleanly with local customizations
-  useEffect(() => {
-    async function loadData() {
+      // 3. Fetch server data and merge cleanly without overwriting local changes or resurrecting deleted items
       try {
         const res = await fetch('/api/data');
         const cType = res.headers.get('content-type') || '';
         if (res.ok && cType.includes('application/json')) {
           const data = await res.json();
 
-          // 1. SETTINGS: Merge DEFAULT < SERVER < USER LOCAL EDITS (User customizations never wiped on reload!)
-          const rawLocalSettings = getLocalItem('tcg_settings_offline', {});
-          const localSettings =
-            rawLocalSettings && rawLocalSettings.settings && typeof rawLocalSettings.settings === 'object'
-              ? { ...rawLocalSettings, ...rawLocalSettings.settings }
-              : { ...(rawLocalSettings || {}) };
-          delete localSettings.settings;
-          delete localSettings.success;
+          // 1. SETTINGS
+          const currentLocalSettings =
+            activeSettings || getLocalItem('tcg_settings_offline', {});
+          const cleanLocalSettings =
+            currentLocalSettings && currentLocalSettings.settings && typeof currentLocalSettings.settings === 'object'
+              ? { ...currentLocalSettings, ...currentLocalSettings.settings }
+              : { ...(currentLocalSettings || {}) };
+          delete cleanLocalSettings.settings;
+          delete cleanLocalSettings.success;
 
           const mergedSettings = {
             ...DEFAULT_SCHOOL_CONFIG,
             ...(data.settings || {}),
-            ...localSettings
+            ...cleanLocalSettings
           };
-          setSettings(mergedSettings);
+          if (isMounted) setSettings(mergedSettings);
           setLocalItem('tcg_settings_offline', mergedSettings);
 
-          // 2. NEWS: Merge or preserve local offline news
-          const localNews = getLocalItem('tcg_news_offline', null);
-          if (Array.isArray(localNews) && localNews.length > 0) {
-            setNews(localNews);
-          } else if (Array.isArray(data.news) && data.news.length > 0) {
-            setNews(data.news);
-            setLocalItem('tcg_news_offline', data.news);
-          } else if (Array.isArray(data.posts) && data.posts.length > 0) {
-            setNews(data.posts);
-            setLocalItem('tcg_news_offline', data.posts);
-          }
+          // 2. NEWS: Local user posts take precedence; server posts not deleted are appended
+          const currentLocalNews =
+            activeNews !== null ? activeNews : getLocalItem('tcg_news_offline', null);
+          const baseNews = Array.isArray(currentLocalNews)
+            ? currentLocalNews
+            : filterOutDeletedEntities('news', INITIAL_NEWS);
+          const rawServerNews = Array.isArray(data.news)
+            ? data.news
+            : Array.isArray(data.posts)
+            ? data.posts
+            : [];
+          const serverNews = filterOutDeletedEntities('news', rawServerNews);
+
+          const newsMap = new Map();
+          serverNews.forEach((item) => newsMap.set(item.id, item));
+          baseNews.forEach((item) => newsMap.set(item.id, item));
+          const finalNews = filterOutDeletedEntities('news', Array.from(newsMap.values()));
+          if (isMounted) setNews(finalNews);
+          setLocalItem('tcg_news_offline', finalNews);
 
           // 3. SPORTS
-          const localSports = getLocalItem('tcg_sports_offline', null);
-          if (Array.isArray(localSports)) {
-            setSports(localSports);
-          } else if (Array.isArray(data.sports)) {
-            setSports(data.sports);
-            setLocalItem('tcg_sports_offline', data.sports);
-          }
+          const currentLocalSports =
+            activeSports !== null ? activeSports : getLocalItem('tcg_sports_offline', null);
+          const baseSports = Array.isArray(currentLocalSports)
+            ? currentLocalSports
+            : filterOutDeletedEntities('sports', INITIAL_SPORTS || []);
+          const serverSports = filterOutDeletedEntities('sports', Array.isArray(data.sports) ? data.sports : []);
+
+          const sportsMap = new Map();
+          serverSports.forEach((item) => sportsMap.set(item.id, item));
+          baseSports.forEach((item) => sportsMap.set(item.id, item));
+          const finalSports = filterOutDeletedEntities('sports', Array.from(sportsMap.values()));
+          if (isMounted) setSports(finalSports);
+          setLocalItem('tcg_sports_offline', finalSports);
 
           // 4. DIARY
-          const localDiary = getLocalItem('tcg_diary_offline', null);
-          if (Array.isArray(localDiary) && localDiary.length > 0) {
-            setDiary(localDiary);
-          } else if (Array.isArray(data.diary) && data.diary.length > 0) {
-            setDiary(data.diary);
-            setLocalItem('tcg_diary_offline', data.diary);
-          }
+          const currentLocalDiary =
+            activeDiary !== null ? activeDiary : getLocalItem('tcg_diary_offline', null);
+          const baseDiary = Array.isArray(currentLocalDiary)
+            ? currentLocalDiary
+            : filterOutDeletedEntities('diary', INITIAL_DIARY);
+          const serverDiary = filterOutDeletedEntities('diary', Array.isArray(data.diary) ? data.diary : []);
 
-          // 5. PRINCIPALS: Preserve user's local principals edits and photo changes
-          const localPrincipals = getLocalItem('tcg_principals_offline', null);
-          if (Array.isArray(localPrincipals) && localPrincipals.length > 0) {
-            setPrincipals(localPrincipals);
+          const diaryMap = new Map();
+          serverDiary.forEach((item) => diaryMap.set(item.id, item));
+          baseDiary.forEach((item) => diaryMap.set(item.id, item));
+          const finalDiary = filterOutDeletedEntities('diary', Array.from(diaryMap.values()));
+          if (isMounted) setDiary(finalDiary);
+          setLocalItem('tcg_diary_offline', finalDiary);
+
+          // 5. PRINCIPALS
+          const currentLocalPrincipals =
+            activePrincipals !== null ? activePrincipals : getLocalItem('tcg_principals_offline', null);
+          let finalPrincipals = [];
+          if (Array.isArray(currentLocalPrincipals)) {
+            finalPrincipals = filterOutDeletedEntities('principals', currentLocalPrincipals);
           } else if (Array.isArray(data.principals) && data.principals.length > 0) {
-            setPrincipals(data.principals);
-            setLocalItem('tcg_principals_offline', data.principals);
+            finalPrincipals = filterOutDeletedEntities('principals', data.principals);
+          } else {
+            finalPrincipals = filterOutDeletedEntities('principals', DEFAULT_PAST_PRINCIPALS);
           }
-          return;
+          if (isMounted) setPrincipals(finalPrincipals);
+          setLocalItem('tcg_principals_offline', finalPrincipals);
         }
-      } catch {
-        // Safe offline fallback already loaded synchronously
+      } catch (err) {
+        console.warn('[App] Server sync offline fallback:', err);
       }
     }
-    loadData();
+
+    initializeAndSyncData();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Sort News: Pinned first, then newest
@@ -422,13 +489,21 @@ export default function App() {
     setLocalItem('tcg_settings_offline', merged);
 
     if (Array.isArray(updatedFields.pastPrincipals)) {
-      setPrincipals(updatedFields.pastPrincipals);
-      setLocalItem('tcg_principals_offline', updatedFields.pastPrincipals);
+      // If user removed principals from pastPrincipals in EditAboutModal, record them as deleted permanently!
+      const newIds = new Set(updatedFields.pastPrincipals.map((p) => p.id).filter(Boolean));
+      principals.forEach((p) => {
+        if (p.id && !newIds.has(p.id)) {
+          recordDeletedEntityId('principals', p.id);
+        }
+      });
+      const filteredPrincipals = filterOutDeletedEntities('principals', updatedFields.pastPrincipals);
+      setPrincipals(filteredPrincipals);
+      setLocalItem('tcg_principals_offline', filteredPrincipals);
       try {
         authFetch('/api/principals', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updatedFields.pastPrincipals)
+          body: JSON.stringify(filteredPrincipals)
         }).catch(() => {});
       } catch {}
     }
@@ -493,6 +568,7 @@ export default function App() {
 
   const handleDeleteNews = async (id) => {
     if (!window.confirm('Are you sure you want to delete this news post?')) return;
+    recordDeletedEntityId('news', id);
     setNews((prev) => {
       const next = prev.filter((item) => item.id !== id);
       setLocalItem('tcg_news_offline', next);
@@ -568,6 +644,7 @@ export default function App() {
 
   const handleDeleteSports = async (id) => {
     if (!window.confirm('Are you sure you want to delete this sports report?')) return;
+    recordDeletedEntityId('sports', id);
     setSports((prev) => {
       const next = prev.filter((item) => item.id !== id);
       setLocalItem('tcg_sports_offline', next);
@@ -643,6 +720,7 @@ export default function App() {
   const handleDeleteDiary = async (id) => {
     if (!window.confirm('Are you sure you want to delete this Thakshila Diary entry?'))
       return;
+    recordDeletedEntityId('diary', id);
     setDiary((prev) => {
       const next = prev.filter((item) => item.id !== id);
       setLocalItem('tcg_diary_offline', next);
@@ -721,6 +799,7 @@ export default function App() {
 
   const handleDeletePrincipal = async (id) => {
     if (!window.confirm('Are you sure you want to remove this principal record?')) return;
+    recordDeletedEntityId('principals', id);
     const nextList = principals.filter((p) => p.id !== id);
     setPrincipals(nextList);
     setLocalItem('tcg_principals_offline', nextList);
@@ -732,15 +811,22 @@ export default function App() {
   };
 
   const handleSavePrincipals = async (updatedList) => {
-    setPrincipals(updatedList);
-    setLocalItem('tcg_principals_offline', updatedList);
+    const newIds = new Set((updatedList || []).map((p) => p.id).filter(Boolean));
+    principals.forEach((p) => {
+      if (p.id && !newIds.has(p.id)) {
+        recordDeletedEntityId('principals', p.id);
+      }
+    });
+    const filtered = filterOutDeletedEntities('principals', updatedList || []);
+    setPrincipals(filtered);
+    setLocalItem('tcg_principals_offline', filtered);
     showToast('Past Principals order saved.');
 
     try {
       await authFetch('/api/principals', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updatedList)
+        body: JSON.stringify(filtered)
       });
     } catch {}
   };
