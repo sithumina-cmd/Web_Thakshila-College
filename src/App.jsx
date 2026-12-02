@@ -410,7 +410,7 @@ export default function App() {
     localStorage.removeItem('tcg_admin_logged_in');
     setCurrentUser(null);
     setIsEditMode(false);
-    setActiveTab((prev) => (prev === 'settings' ? 'home' : prev));
+    setActiveTab((prev) => (prev === 'settings' || prev === 'elibrary' ? 'home' : prev));
     showToast('Signed out safely.');
   };
 

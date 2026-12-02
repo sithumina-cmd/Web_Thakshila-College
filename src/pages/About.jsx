@@ -650,35 +650,31 @@ export default function About({
             {renderEditSectionBtn('identity', 'Edit School Identity')}
           </div>
 
-          {/* Flag Spotlight & Colors Meaning */}
-          <div className="about-flag-card">
-            <div className="about-flag-img-box">
+          {/* Flag Spotlight (Identical to Home Page) */}
+          <div className="home-flag-card">
+            <div className="home-flag-image-box">
               <img
                 src={s.flagImage || '/Pictures/School Flag.jpeg'}
                 alt={s.flagTitle || 'Thakshila College Flag'}
-                className="about-flag-img"
+                className="home-flag-image"
                 loading="lazy"
               />
               <div className="home-flag-image-badge">
-                <Flag size={14} />
-                <span>OFFICIAL COLLEGE FLAG</span>
+                <Sparkles size={14} />
+                <span>COLLEGE ENSIGN • MAROON &amp; GOLD</span>
               </div>
             </div>
-            <div className="about-flag-content">
+            <div className="home-flag-content-box">
               <span className="section-eyebrow">
-                <Sparkles size={13} /> COLLEGE FLAG & COLORS
+                <Sparkles size={13} /> OFFICIAL EMBLEM &amp; HERITAGE
               </span>
-              <h3>{s.flagTitle}</h3>
-              <p className="about-flag-caption">{s.flagCaption}</p>
-
-              <div className="flag-colors-meaning-box">
-                <div className="color-swatches-pair">
-                  <span className="color-dot maroon" title="Maroon" />
-                  <span className="color-dot gold" title="Gold" />
-                  <strong>{s.flagColorsTitle}</strong>
-                </div>
-                <p>{s.flagColorsMeaning}</p>
-              </div>
+              <h2 className="home-flag-title">
+                {s.flagTitle || 'The College Flag — Symbol of Pride & Valour'}
+              </h2>
+              <p className="home-flag-caption">
+                {s.flagCaption ||
+                  'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.'}
+              </p>
             </div>
           </div>
 
