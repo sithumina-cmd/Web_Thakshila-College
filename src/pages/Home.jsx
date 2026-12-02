@@ -29,7 +29,6 @@ import SchoolCrest from '../components/SchoolCrest';
 import PostCard from '../components/PostCard';
 import EditProductivityModal, { getYouTubeEmbedUrl } from '../components/EditProductivityModal';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
-import { filterOutDeletedEntities } from '../utils/storage';
 
 export default function Home({
   settings,
@@ -109,10 +108,9 @@ export default function Home({
 
   const heroBg = settings.heroImage || '/Pictures/Front of School.jpeg';
 
-  const rawPhotos = Array.isArray(settings.productivityPhotos)
+  const prodPhotos = Array.isArray(settings.productivityPhotos)
     ? settings.productivityPhotos
     : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
-  const prodPhotos = filterOutDeletedEntities('productivityPhotos', rawPhotos);
 
   return (
     <div className="page-home">

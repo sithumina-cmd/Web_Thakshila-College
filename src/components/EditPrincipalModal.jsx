@@ -13,6 +13,7 @@ import {
   User
 } from 'lucide-react';
 import { compressImageFile } from '../utils/imageHelpers';
+import { getDirectImageUrl } from '../utils/driveHelpers';
 
 export default function EditPrincipalModal({
   isOpen,
@@ -74,7 +75,7 @@ export default function EditPrincipalModal({
 
   const handleApplyUrl = () => {
     if (imageUrlInput.trim()) {
-      setImage(imageUrlInput.trim());
+      setImage(getDirectImageUrl(imageUrlInput.trim()));
       setShowUrlField(false);
     }
   };

@@ -2,7 +2,6 @@ import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import os from 'os';
 import { fileURLToPath } from 'url';
 import {
   readAuthStore,
@@ -42,30 +41,11 @@ apiApp.use((req, res, next) => {
 });
 
 let inMemoryDb = null;
-const TMP_DB_PATH = path.join(os.tmpdir(), 'tcg_db.json');
-const TMP_RESOURCES_PATH = path.join(os.tmpdir(), 'tcg_resources.json');
 
 function readDb() {
   if (inMemoryDb) {
     return inMemoryDb;
   }
-  // Try reading from /tmp/tcg_db.json first (contains latest writes in serverless)
-  try {
-    if (fs.existsSync(TMP_DB_PATH)) {
-      const raw = fs.readFileSync(TMP_DB_PATH, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.settings) parsed.settings = {};
-        if (!parsed.news) parsed.news = parsed.posts || [];
-        if (!parsed.sports) parsed.sports = [];
-        if (!parsed.diary) parsed.diary = [];
-        if (!parsed.principals) parsed.principals = [];
-        if (!parsed.contactInquiries) parsed.contactInquiries = [];
-        inMemoryDb = parsed;
-        return inMemoryDb;
-      }
-    }
-  } catch {}
 
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
@@ -90,10 +70,7 @@ function writeDb(data) {
     fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
     fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
   } catch {
-    // If DB_PATH is read-only (e.g. Vercel Lambda), write to /tmp
-    try {
-      fs.writeFileSync(TMP_DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
-    } catch {}
+    // Read-only serverless host fallback (in-memory only, no temp disk clutter)
   }
   return true;
 }
@@ -151,19 +128,6 @@ function readResourcesStore() {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   } catch {}
 
-  // 1. Check temporary storage first (for serverless environments)
-  try {
-    if (fs.existsSync(TMP_RESOURCES_PATH)) {
-      const raw = fs.readFileSync(TMP_RESOURCES_PATH, 'utf-8');
-      const list = JSON.parse(raw);
-      if (Array.isArray(list)) {
-        inMemoryResourcesStore = list;
-        return inMemoryResourcesStore;
-      }
-    }
-  } catch {}
-
-  // 2. Check committed resources.json
   if (fs.existsSync(RESOURCES_DB_PATH)) {
     try {
       const list = JSON.parse(fs.readFileSync(RESOURCES_DB_PATH, 'utf-8'));
@@ -314,9 +278,6 @@ function writeResourcesStore(list) {
   } catch (err) {
     // Read-only serverless environment fallback
   }
-  try {
-    fs.writeFileSync(TMP_RESOURCES_PATH, JSON.stringify(list, null, 2), 'utf-8');
-  } catch {}
 }
 
 // ============================================================

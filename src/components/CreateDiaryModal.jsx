@@ -10,6 +10,8 @@ import {
   Sparkles,
   Save
 } from 'lucide-react';
+import { compressImageFile } from '../utils/imageHelpers';
+import { getDirectImageUrl } from '../utils/driveHelpers';
 
 export default function CreateDiaryModal({
   isOpen,
@@ -60,22 +62,19 @@ export default function CreateDiaryModal({
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImage(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    const compressed = await compressImageFile(file);
+    if (compressed) {
+      setImage(compressed);
+    }
+    e.target.value = '';
   };
 
   const handleApplyUrl = () => {
     if (imageUrlInput.trim()) {
-      setImage(imageUrlInput.trim());
+      setImage(getDirectImageUrl(imageUrlInput.trim()));
       setShowUrlField(false);
     }
   };

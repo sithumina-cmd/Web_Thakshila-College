@@ -22,15 +22,16 @@ import SchoolCrest from '../components/SchoolCrest';
 import { authFetch } from '../utils/api';
 import { INITIAL_RESOURCES } from '../config';
 import { generatePastPaperPdf } from '../utils/pdfGenerator';
+import { isFirebaseConfigured } from '../firebase';
 import {
-  idbGet,
-  idbSet,
-  getLocalItem,
-  setLocalItem,
-  getDeletedEntityIds,
-  recordDeletedEntityId,
-  filterOutDeletedEntities
-} from '../utils/storage';
+  COLLECTIONS,
+  ensureCloudSeeded,
+  subscribeCloudCollection,
+  saveCloudEntity,
+  deleteCloudEntity,
+  incrementCloudCounter
+} from '../services/cloudDb';
+import { getDirectDownloadUrl, isGoogleDriveUrl } from '../utils/driveHelpers';
 
 const CATEGORIES = ['All', 'Past Papers', 'Term Test Papers', 'Model Papers', 'Study Notes'];
 const GRADES = [
@@ -41,33 +42,6 @@ const GRADES = [
   'General'
 ];
 
-function getDeletedResourceIds() {
-  return getDeletedEntityIds('resources');
-}
-
-function recordDeletedResourceId(id) {
-  recordDeletedEntityId('resources', id);
-}
-
-async function persistResourcesStorage(list) {
-  // 1. Always save FULL list (with full PDF base64 blobs) to IndexedDB (500MB+ capacity)
-  await idbSet('tcg_resources_offline', list);
-
-  // 2. Save slim version to localStorage for instant synchronous initial render (no quota errors)
-  try {
-    const slim = list.map((item) => {
-      if (item.fileBase64 && item.fileBase64.length > 500) {
-        const { fileBase64, ...rest } = item;
-        return { ...rest, hasOfflineBlob: true };
-      }
-      return item;
-    });
-    localStorage.setItem('tcg_resources_offline', JSON.stringify(slim));
-  } catch (err) {
-    console.warn('[ELibrary] localStorage quota reached, full data preserved in IndexedDB:', err);
-  }
-}
-
 export default function ELibrary({
   settings,
   currentUser,
@@ -77,21 +51,9 @@ export default function ELibrary({
   onOpenLoginModal,
   onLogout
 }) {
-  // Initialize immediately from localStorage or default resources (filtering out deleted items)
-  const [resources, setResources] = useState(() => {
-    try {
-      const saved = localStorage.getItem('tcg_resources_offline');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return filterOutDeletedEntities('resources', parsed);
-        }
-      }
-    } catch {}
-    return filterOutDeletedEntities('resources', INITIAL_RESOURCES);
-  });
-
-  const [loading, setLoading] = useState(false);
+  const cloudEnabled = isFirebaseConfigured();
+  const [resources, setResources] = useState(() => (cloudEnabled ? [] : INITIAL_RESOURCES));
+  const [loading, setLoading] = useState(cloudEnabled);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedGrade, setSelectedGrade] = useState('All Grades');
   const [searchQuery, setSearchQuery] = useState('');
@@ -114,85 +76,73 @@ export default function ELibrary({
 
   const fileInputRef = useRef(null);
 
-  // Load from IndexedDB and sync with server without wiping user's uploaded PDFs
+  // Real-time Cloud Firestore listener (or Express API fallback when unconfigured locally)
   useEffect(() => {
     let isMounted = true;
+    let unsubscribe = () => {};
 
-    async function initAndSyncResources() {
-      // 1. Load full offline resources from IndexedDB (preserves user-uploaded PDFs)
-      let activeList = null;
-      try {
-        const idbData = await idbGet('tcg_resources_offline');
-        if (Array.isArray(idbData)) {
-          activeList = filterOutDeletedEntities('resources', idbData);
+    if (cloudEnabled) {
+      ensureCloudSeeded();
+      unsubscribe = subscribeCloudCollection(
+        COLLECTIONS.RESOURCES,
+        (list) => {
           if (isMounted) {
-            setResources(activeList);
+            setResources(list);
+            setLoading(false);
           }
+        },
+        (err) => {
+          console.warn('[ELibrary] Cloud Firestore error:', err?.message || err);
+          if (isMounted) setLoading(false);
         }
-      } catch (err) {
-        console.warn('[ELibrary] IndexedDB read error:', err);
-      }
+      );
+      return () => {
+        isMounted = false;
+        unsubscribe();
+      };
+    }
 
-      if (activeList === null) {
-        activeList = filterOutDeletedEntities('resources', INITIAL_RESOURCES);
-        if (isMounted) {
-          setResources(activeList);
-        }
-      }
-
-      // 2. Background sync with server if reachable, WITHOUT wiping local uploads!
+    async function loadFromExpressApi() {
       try {
         const res = await authFetch('/api/resources');
         const cType = res.headers.get('content-type') || '';
         if (res.ok && cType.includes('application/json')) {
           const serverData = await res.json();
-          if (Array.isArray(serverData)) {
-            // Filter out any resource that was deleted by the user!
-            const validServer = filterOutDeletedEntities('resources', serverData);
-
-            // Merge Map: preserve local user-uploaded files & custom PDFs!
-            const mergedMap = new Map();
-
-            // First add valid server items
-            validServer.forEach((item) => {
-              mergedMap.set(item.id, item);
-            });
-
-            // Overlay local items (user's uploaded PDFs and custom changes take priority!)
-            (activeList || []).forEach((localItem) => {
-              mergedMap.set(localItem.id, {
-                ...(mergedMap.get(localItem.id) || {}),
-                ...localItem
-              });
-            });
-
-            const mergedList = filterOutDeletedEntities('resources', Array.from(mergedMap.values()));
-
-            if (isMounted) {
-              setResources(mergedList);
-              persistResourcesStorage(mergedList);
-            }
+          if (Array.isArray(serverData) && isMounted) {
+            setResources(serverData);
           }
         }
-      } catch (err) {
-        console.warn('[ELibrary] Server sync offline fallback:', err);
+      } catch {
+        // Keep initial resources in local preview without temp disk caches
+      } finally {
+        if (isMounted) setLoading(false);
       }
     }
 
-    initAndSyncResources();
-
+    loadFromExpressApi();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [cloudEnabled]);
 
   const handleFilePick = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) {
-      if (showToast) showToast('Maximum file size is 15 MB.');
+
+    if (cloudEnabled && file.size > 650 * 1024) {
+      if (showToast) {
+        showToast('For PDFs over 650 KB, upload to Google Drive and paste the link below for instant direct download!');
+      }
+      e.target.value = '';
       return;
     }
+
+    if (file.size > 15 * 1024 * 1024) {
+      if (showToast) showToast('Maximum file size is 15 MB.');
+      e.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -211,14 +161,60 @@ export default function ELibrary({
     e.preventDefault();
     if (!form.title.trim()) return;
     if (!form.fileBase64 && !form.externalUrl.trim()) {
-      if (showToast) showToast('Please upload a PDF/file or paste a resource link.');
+      if (showToast) showToast('Please paste a Google Drive link or attach a small PDF file.');
       return;
     }
 
     setUploading(true);
-    let createdResource = null;
-
     try {
+      const cleanExternalUrl = form.externalUrl.trim();
+      const finalFileName = form.fileName
+        ? form.fileName
+        : `${form.title.trim().replace(/\s+/g, '_')}.pdf`;
+
+      if (cloudEnabled) {
+        const id = `res-${Date.now()}`;
+        const newResource = {
+          id,
+          title: form.title.trim(),
+          category: form.category || 'Past Papers',
+          grade: form.grade || 'General',
+          subject: form.subject.trim() || 'General',
+          year: String(form.year || new Date().getFullYear()).trim(),
+          description: form.description.trim(),
+          fileName: finalFileName,
+          fileBase64: form.fileBase64 || '',
+          mimeType: form.mimeType || 'application/pdf',
+          fileSize: form.fileBase64
+            ? `${Math.max(1, Math.round((form.fileBase64.length * 0.75) / 1024))} KB`
+            : isGoogleDriveUrl(cleanExternalUrl)
+            ? 'Google Drive PDF'
+            : 'Cloud PDF',
+          externalUrl: cleanExternalUrl,
+          uploadedBy: currentUser?.name || currentUser?.username || 'Administrator',
+          downloads: 0,
+          createdAt: new Date().toISOString()
+        };
+
+        await saveCloudEntity(COLLECTIONS.RESOURCES, newResource);
+        setUploadModalOpen(false);
+        setForm({
+          title: '',
+          category: 'Past Papers',
+          grade: 'G.C.E. O/L (Grade 10-11)',
+          subject: '',
+          year: String(new Date().getFullYear()),
+          description: '',
+          externalUrl: '',
+          fileName: '',
+          fileBase64: '',
+          mimeType: 'application/pdf'
+        });
+        if (showToast) showToast('Resource published live to Cloud E-Library!');
+        return;
+      }
+
+      // Express local API fallback when Firebase env vars are not set
       const res = await authFetch('/api/resources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -226,74 +222,49 @@ export default function ELibrary({
       });
       const cType = res.headers.get('content-type') || '';
       if (res.ok && cType.includes('application/json')) {
-        createdResource = await res.json();
+        const createdResource = await res.json();
+        setResources((prev) => [createdResource, ...prev.filter((r) => r.id !== createdResource.id)]);
+        setUploadModalOpen(false);
+        setForm({
+          title: '',
+          category: 'Past Papers',
+          grade: 'G.C.E. O/L (Grade 10-11)',
+          subject: '',
+          year: String(new Date().getFullYear()),
+          description: '',
+          externalUrl: '',
+          fileName: '',
+          fileBase64: '',
+          mimeType: 'application/pdf'
+        });
+        if (showToast) showToast('Resource published to E-Library!');
+      } else {
+        if (showToast) showToast('Failed to save resource. Connect Firebase to save live online.');
       }
-    } catch {
-      // Server offline / static host fallback
+    } catch (err) {
+      console.error('[ELibrary] Publish error:', err);
+      if (showToast) showToast(`Could not publish resource: ${err?.message || 'Check permissions'}`);
+    } finally {
+      setUploading(false);
     }
-
-    if (!createdResource) {
-      const id = `res-${Date.now()}`;
-      const finalFileName = form.fileName
-        ? form.fileName
-        : `${form.title.trim().replace(/\s+/g, '_')}.pdf`;
-      createdResource = {
-        id,
-        title: form.title.trim(),
-        category: form.category || 'Past Papers',
-        grade: form.grade || 'General',
-        subject: form.subject.trim() || 'General',
-        year: String(form.year || new Date().getFullYear()).trim(),
-        description: form.description.trim(),
-        fileName: finalFileName,
-        fileBase64: form.fileBase64 || '',
-        mimeType: form.mimeType || 'application/pdf',
-        fileSize: form.fileBase64
-          ? `${Math.max(1, Math.round((form.fileBase64.length * 0.75) / 1024))} KB`
-          : 'External Link',
-        externalUrl: form.externalUrl.trim(),
-        uploadedBy: currentUser?.name || currentUser?.username || 'Administrator',
-        downloads: 0,
-        createdAt: new Date().toISOString()
-      };
-    }
-
-    setResources((prev) => {
-      const next = [createdResource, ...prev.filter((r) => r.id !== createdResource.id)];
-      persistResourcesStorage(next);
-      return next;
-    });
-
-    setUploadModalOpen(false);
-    setForm({
-      title: '',
-      category: 'Past Papers',
-      grade: 'G.C.E. O/L (Grade 10-11)',
-      subject: '',
-      year: String(new Date().getFullYear()),
-      description: '',
-      externalUrl: '',
-      fileName: '',
-      fileBase64: '',
-      mimeType: 'application/pdf'
-    });
-    setUploading(false);
-    if (showToast) showToast('Resource published to Student E-Library!');
   };
 
   const handleDeleteResource = async (id) => {
     if (!window.confirm('Are you sure you want to remove this resource from the E-Library?')) return;
-    recordDeletedResourceId(id);
     try {
-      await authFetch(`/api/resources/${id}`, { method: 'DELETE' });
-    } catch {}
+      if (cloudEnabled) {
+        await deleteCloudEntity(COLLECTIONS.RESOURCES, id);
+        if (showToast) showToast('Resource permanently removed for all users.');
+        return;
+      }
 
-    setResources((prev) => {
-      const next = prev.filter((r) => r.id !== id);
-      persistResourcesStorage(next);
-      return next;
-    });
-    if (showToast) showToast('Resource removed from E-Library.');
+      await authFetch(`/api/resources/${id}`, { method: 'DELETE' });
+      setResources((prev) => prev.filter((r) => r.id !== id));
+      if (showToast) showToast('Resource removed from E-Library.');
+    } catch (err) {
+      console.error('[ELibrary] Delete error:', err);
+      if (showToast) showToast('Could not delete resource. Please check connection.');
+    }
   };
 
   const handleDownload = async (resource) => {
@@ -306,12 +277,36 @@ export default function ELibrary({
       return;
     }
 
-    if (resource.externalUrl && !resource.storedFile && !resource.fileBase64) {
-      window.open(resource.externalUrl, '_blank', 'noopener,noreferrer');
+    const recordDownloadHit = () => {
+      if (cloudEnabled) {
+        incrementCloudCounter(COLLECTIONS.RESOURCES, resource.id, 'downloads', 1);
+      } else {
+        setResources((prev) =>
+          prev.map((r) =>
+            r.id === resource.id ? { ...r, downloads: (r.downloads || 0) + 1 } : r
+          )
+        );
+      }
+    };
+
+    // 1. Direct Download for Google Drive / External Cloud Links (does NOT open Drive preview UI)
+    if (resource.externalUrl && !resource.fileBase64) {
+      const directUrl = getDirectDownloadUrl(resource.externalUrl);
+      const a = document.createElement('a');
+      a.href = directUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = resource.fileName || `${resource.title || 'document'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      recordDownloadHit();
+      if (showToast) showToast(`Starting direct PDF download for "${resource.title}"...`);
       return;
     }
 
-    const triggerDownload = (blob, fileName) => {
+    const triggerBlobDownload = (blob, fileName) => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -321,35 +316,16 @@ export default function ELibrary({
       a.remove();
       setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 
-      setResources((prev) => {
-        const next = prev.map((r) =>
-          r.id === resource.id ? { ...r, downloads: (r.downloads || 0) + 1 } : r
-        );
-        persistResourcesStorage(next);
-        return next;
-      });
+      recordDownloadHit();
       if (showToast) showToast(`Downloading "${fileName}"...`);
     };
 
-    // 1. If base64 file data exists in resource or in IndexedDB full offline store
-    let activeBase64 = resource.fileBase64;
-    if (!activeBase64) {
+    // 2. Embedded small PDF base64 stored in Cloud Firestore
+    if (resource.fileBase64) {
       try {
-        const idbList = await idbGet('tcg_resources_offline');
-        if (Array.isArray(idbList)) {
-          const match = idbList.find((r) => r.id === resource.id);
-          if (match && match.fileBase64) {
-            activeBase64 = match.fileBase64;
-          }
-        }
-      } catch {}
-    }
-
-    if (activeBase64) {
-      try {
-        const base64Part = String(activeBase64).includes(',')
-          ? String(activeBase64).split(',')[1]
-          : String(activeBase64);
+        const base64Part = String(resource.fileBase64).includes(',')
+          ? String(resource.fileBase64).split(',')[1]
+          : String(resource.fileBase64);
         const byteChars = atob(base64Part);
         const byteNumbers = new Array(byteChars.length);
         for (let i = 0; i < byteChars.length; i++) {
@@ -357,28 +333,30 @@ export default function ELibrary({
         }
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: resource.mimeType || 'application/pdf' });
-        triggerDownload(blob, resource.fileName || `${resource.title}.pdf`);
+        triggerBlobDownload(blob, resource.fileName || `${resource.title}.pdf`);
         return;
       } catch (err) {
         console.error('Error decoding base64 PDF:', err);
       }
     }
 
-    // 2. Try server download endpoint
-    try {
-      const res = await authFetch(`/api/resources/${resource.id}/download`);
-      const cType = res.headers.get('content-type') || '';
-      if (res.ok && !cType.includes('text/html')) {
-        const blob = await res.blob();
-        triggerDownload(blob, resource.fileName || `${resource.title}.pdf`);
-        return;
-      }
-    } catch {}
+    // 3. Try local server endpoint if available
+    if (!cloudEnabled) {
+      try {
+        const res = await authFetch(`/api/resources/${resource.id}/download`);
+        const cType = res.headers.get('content-type') || '';
+        if (res.ok && !cType.includes('text/html')) {
+          const blob = await res.blob();
+          triggerBlobDownload(blob, resource.fileName || `${resource.title}.pdf`);
+          return;
+        }
+      } catch {}
+    }
 
-    // 3. Client-side PDF synthesis fallback (100% resilient on Vercel & static hosting)
+    // 4. Client-side PDF synthesis fallback for sample structured papers
     try {
       const pdfBlob = generatePastPaperPdf(resource);
-      triggerDownload(pdfBlob, resource.fileName || `${resource.title}.pdf`);
+      triggerBlobDownload(pdfBlob, resource.fileName || `${resource.title}.pdf`);
     } catch {
       if (showToast) showToast('Could not generate PDF document.');
     }
@@ -725,7 +703,22 @@ export default function ELibrary({
               </div>
 
               <div className="form-group-card">
-                <label>Attach PDF / Document File (Max 15 MB)</label>
+                <label>
+                  <Link2 size={13} /> Google Drive / Cloud PDF Link (Direct Download Recommended)
+                </label>
+                <input
+                  type="url"
+                  value={form.externalUrl}
+                  onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                />
+                <small style={{ display: 'block', marginTop: '5px', color: 'var(--slate-500)', fontSize: '0.78rem' }}>
+                  Paste any Google Drive share link (set to &quot;Anyone with the link&quot;). Clicking Download will automatically download the PDF directly without opening Drive.
+                </small>
+
+                <label style={{ marginTop: '12px', display: 'block' }}>
+                  Or Attach Small PDF / Document Directly ({cloudEnabled ? 'Max 650 KB' : 'Max 15 MB'})
+                </label>
                 <div className="upload-file-row">
                   <button
                     type="button"
@@ -744,20 +737,10 @@ export default function ELibrary({
                   />
                   {form.fileBase64 && (
                     <span className="file-ready-badge">
-                      <CheckCircle2 size={14} /> Ready to upload
+                      <CheckCircle2 size={14} /> Ready to publish
                     </span>
                   )}
                 </div>
-
-                <label style={{ marginTop: '10px', display: 'block' }}>
-                  <Link2 size={13} /> Or External Resource Link (Google Drive / PDF URL)
-                </label>
-                <input
-                  type="url"
-                  value={form.externalUrl}
-                  onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
-                  placeholder="https://drive.google.com/..."
-                />
               </div>
 
               <div className="fb-modal-footer">

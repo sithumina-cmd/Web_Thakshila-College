@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
 import { compressImageFile } from '../utils/imageHelpers';
-import { filterOutDeletedEntities } from '../utils/storage';
+import { getDirectImageUrl } from '../utils/driveHelpers';
 
 function ImageFieldControl({ label, value, onChange, presets = [] }) {
   const fileRef = useRef(null);
@@ -49,7 +49,7 @@ function ImageFieldControl({ label, value, onChange, presets = [] }) {
         <input
           type="text"
           value={value || ''}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(getDirectImageUrl(e.target.value))}
           placeholder="/Pictures/... or https://..."
         />
         <div className="about-image-btn-row">
@@ -163,10 +163,10 @@ export default function EditAboutModal({
         historyImage: merged.historyImage,
         historyImageCaption: merged.historyImageCaption,
         pastPrincipals: Array.isArray(merged.pastPrincipals)
-          ? filterOutDeletedEntities('principals', merged.pastPrincipals).map((p) => ({ ...p }))
+          ? merged.pastPrincipals.map((p) => ({ ...p }))
           : Array.isArray(merged.principals)
-          ? filterOutDeletedEntities('principals', merged.principals).map((p) => ({ ...p }))
-          : filterOutDeletedEntities('principals', DEFAULT_SCHOOL_CONFIG.pastPrincipals || []).map((p) => ({ ...p })),
+          ? merged.principals.map((p) => ({ ...p }))
+          : (DEFAULT_SCHOOL_CONFIG.pastPrincipals || []).map((p) => ({ ...p })),
 
         // 5. School Identity
         schoolLogo: merged.schoolLogo,

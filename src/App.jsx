@@ -27,12 +27,20 @@ import {
 import {
   getLocalItem,
   setLocalItem,
-  idbGet,
-  getDeletedEntityIds,
-  recordDeletedEntityId,
-  filterOutDeletedEntities,
-  hydrateDeletedIdsFromIndexedDB
+  purgeLegacyBrowserTempStorage
 } from './utils/storage';
+import { isFirebaseConfigured } from './firebase';
+import {
+  COLLECTIONS,
+  ensureCloudSeeded,
+  subscribeCloudCore,
+  subscribeCloudCollection,
+  saveCloudSettings,
+  saveCloudPrincipalsList,
+  saveCloudEntity,
+  deleteCloudEntity,
+  incrementCloudCounter
+} from './services/cloudDb';
 
 import {
   DEFAULT_SCHOOL_CONFIG,
@@ -43,30 +51,15 @@ import {
 } from './config';
 
 export default function App() {
+  const cloudEnabled = isFirebaseConfigured();
   const [activeTab, setActiveTab] = useState('home');
-  const [settings, setSettings] = useState(() => {
-    const local = getLocalItem('tcg_settings_offline', null);
-    if (local && typeof local === 'object') {
-      return { ...DEFAULT_SCHOOL_CONFIG, ...local };
-    }
-    return DEFAULT_SCHOOL_CONFIG;
-  });
-  const [news, setNews] = useState(() => {
-    const local = getLocalItem('tcg_news_offline', null);
-    return filterOutDeletedEntities('news', Array.isArray(local) ? local : INITIAL_NEWS);
-  });
-  const [sports, setSports] = useState(() => {
-    const local = getLocalItem('tcg_sports_offline', null);
-    return filterOutDeletedEntities('sports', Array.isArray(local) ? local : (INITIAL_SPORTS || []));
-  });
-  const [diary, setDiary] = useState(() => {
-    const local = getLocalItem('tcg_diary_offline', null);
-    return filterOutDeletedEntities('diary', Array.isArray(local) ? local : INITIAL_DIARY);
-  });
-  const [principals, setPrincipals] = useState(() => {
-    const local = getLocalItem('tcg_principals_offline', null);
-    return filterOutDeletedEntities('principals', Array.isArray(local) ? local : DEFAULT_PAST_PRINCIPALS);
-  });
+  const [settings, setSettings] = useState(DEFAULT_SCHOOL_CONFIG);
+  const [news, setNews] = useState(() => (cloudEnabled ? [] : INITIAL_NEWS));
+  const [sports, setSports] = useState(() => (cloudEnabled ? [] : (INITIAL_SPORTS || [])));
+  const [diary, setDiary] = useState(() => (cloudEnabled ? [] : INITIAL_DIARY));
+  const [principals, setPrincipals] = useState(() =>
+    cloudEnabled ? [] : DEFAULT_PAST_PRINCIPALS
+  );
 
   // Cryptographic Server-Verified Authentication State
   const [currentUser, setCurrentUser] = useState(null);
@@ -182,188 +175,100 @@ export default function App() {
     };
   }, []);
 
-  // Unified startup hydration and server synchronization
-  // Reads IndexedDB first (to avoid QuotaExceeded race conditions), hydrates deleted IDs,
-  // and merges server data without resurrecting deleted items or overwriting user content!
+  // Real-time Cloud Firestore synchronization (Single Source of Truth for ALL devices worldwide)
+  // Purges any old browser temp/offline caches on boot so stale device-only data never remains.
   useEffect(() => {
     let isMounted = true;
 
-    async function initializeAndSyncData() {
-      // 1. Hydrate all deleted entity IDs from IndexedDB into memory & localStorage
-      await hydrateDeletedIdsFromIndexedDB();
+    if (cloudEnabled) {
+      purgeLegacyBrowserTempStorage();
+      ensureCloudSeeded();
 
-      // 2. Hydrate full media and customizations from IndexedDB (preserves large photos & portraits)
-      let activeSettings = null;
-      let activeNews = null;
-      let activeSports = null;
-      let activeDiary = null;
-      let activePrincipals = null;
+      let latestCoreSettings = { ...DEFAULT_SCHOOL_CONFIG };
+      let latestProdPhotos = DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
 
-      try {
-        const [idbSettings, idbNews, idbSports, idbDiary, idbPrincipals, idbProdPhotos] = await Promise.all([
-          idbGet('tcg_settings_offline'),
-          idbGet('tcg_news_offline'),
-          idbGet('tcg_sports_offline'),
-          idbGet('tcg_diary_offline'),
-          idbGet('tcg_principals_offline'),
-          idbGet('tcg_productivity_photos_offline')
-        ]);
+      const unsubCore = subscribeCloudCore({
+        onSettings: (resolved) => {
+          latestCoreSettings = resolved;
+          if (isMounted) {
+            setSettings({
+              ...latestCoreSettings,
+              productivityPhotos: latestProdPhotos
+            });
+          }
+        },
+        onProductivityPhotos: (photos) => {
+          latestProdPhotos = photos;
+          if (isMounted) {
+            setSettings({
+              ...latestCoreSettings,
+              productivityPhotos: latestProdPhotos
+            });
+          }
+        },
+        onPrincipals: (list) => {
+          if (isMounted) setPrincipals(list);
+        },
+        onError: (err) => {
+          console.warn('[App] Firestore sync error:', err?.message || err);
+        }
+      });
 
-        let activeProdPhotos = null;
-        if (Array.isArray(idbProdPhotos)) {
-          activeProdPhotos = filterOutDeletedEntities('productivityPhotos', idbProdPhotos);
-        } else if (idbSettings && Array.isArray(idbSettings.productivityPhotos)) {
-          activeProdPhotos = filterOutDeletedEntities('productivityPhotos', idbSettings.productivityPhotos);
+      const unsubNews = subscribeCloudCollection(
+        COLLECTIONS.NEWS,
+        (list) => {
+          if (isMounted) setNews(list);
         }
+      );
+      const unsubSports = subscribeCloudCollection(
+        COLLECTIONS.SPORTS,
+        (list) => {
+          if (isMounted) setSports(list);
+        }
+      );
+      const unsubDiary = subscribeCloudCollection(
+        COLLECTIONS.DIARY,
+        (list) => {
+          if (isMounted) setDiary(list);
+        }
+      );
 
-        if (idbSettings && typeof idbSettings === 'object' && Object.keys(idbSettings).length > 0) {
-          activeSettings = {
-            ...idbSettings,
-            ...(activeProdPhotos !== null ? { productivityPhotos: activeProdPhotos } : {})
-          };
-          if (isMounted) setSettings((prev) => ({ ...prev, ...activeSettings }));
-        } else if (activeProdPhotos !== null) {
-          activeSettings = { productivityPhotos: activeProdPhotos };
-          if (isMounted) setSettings((prev) => ({ ...prev, productivityPhotos: activeProdPhotos }));
-        }
-        if (Array.isArray(idbNews)) {
-          const filtered = filterOutDeletedEntities('news', idbNews);
-          activeNews = filtered;
-          if (isMounted) setNews(filtered);
-        }
-        if (Array.isArray(idbSports)) {
-          const filtered = filterOutDeletedEntities('sports', idbSports);
-          activeSports = filtered;
-          if (isMounted) setSports(filtered);
-        }
-        if (Array.isArray(idbDiary)) {
-          const filtered = filterOutDeletedEntities('diary', idbDiary);
-          activeDiary = filtered;
-          if (isMounted) setDiary(filtered);
-        }
-        if (Array.isArray(idbPrincipals)) {
-          const filtered = filterOutDeletedEntities('principals', idbPrincipals);
-          activePrincipals = filtered;
-          if (isMounted) setPrincipals(filtered);
-        }
-      } catch (err) {
-        console.warn('[App] IndexedDB hydration error:', err);
-      }
+      return () => {
+        isMounted = false;
+        unsubCore();
+        unsubNews();
+        unsubSports();
+        unsubDiary();
+      };
+    }
 
-      // 3. Fetch server data and merge cleanly without overwriting local changes or resurrecting deleted items
+    // Fallback when Firebase is not configured yet (local Express server mode, no browser temp files)
+    async function loadFromExpressApi() {
       try {
         const res = await fetch('/api/data');
         const cType = res.headers.get('content-type') || '';
         if (res.ok && cType.includes('application/json')) {
           const data = await res.json();
-
-          // 1. SETTINGS
-          const currentLocalSettings =
-            activeSettings || getLocalItem('tcg_settings_offline', {});
-          const cleanLocalSettings =
-            currentLocalSettings && currentLocalSettings.settings && typeof currentLocalSettings.settings === 'object'
-              ? { ...currentLocalSettings, ...currentLocalSettings.settings }
-              : { ...(currentLocalSettings || {}) };
-          delete cleanLocalSettings.settings;
-          delete cleanLocalSettings.success;
-
-          // Resolve productivity photos with priority:
-          // Local/IndexedDB user photos > server photos > default config (all filtered against deleted IDs)
-          let finalProdPhotos = [];
-          if (Array.isArray(activeSettings?.productivityPhotos)) {
-            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', activeSettings.productivityPhotos);
-          } else if (Array.isArray(cleanLocalSettings.productivityPhotos)) {
-            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', cleanLocalSettings.productivityPhotos);
-          } else if (Array.isArray(data.settings?.productivityPhotos)) {
-            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', data.settings.productivityPhotos);
-          } else {
-            finalProdPhotos = filterOutDeletedEntities('productivityPhotos', DEFAULT_SCHOOL_CONFIG.productivityPhotos || []);
+          if (!isMounted) return;
+          if (data.settings && typeof data.settings === 'object') {
+            setSettings({ ...DEFAULT_SCHOOL_CONFIG, ...data.settings });
           }
-
-          const mergedSettings = {
-            ...DEFAULT_SCHOOL_CONFIG,
-            ...(data.settings || {}),
-            ...cleanLocalSettings,
-            productivityPhotos: finalProdPhotos
-          };
-          if (isMounted) setSettings(mergedSettings);
-          setLocalItem('tcg_settings_offline', mergedSettings);
-
-          // 2. NEWS: Local user posts take precedence; server posts not deleted are appended
-          const currentLocalNews =
-            activeNews !== null ? activeNews : getLocalItem('tcg_news_offline', null);
-          const baseNews = Array.isArray(currentLocalNews)
-            ? currentLocalNews
-            : filterOutDeletedEntities('news', INITIAL_NEWS);
-          const rawServerNews = Array.isArray(data.news)
-            ? data.news
-            : Array.isArray(data.posts)
-            ? data.posts
-            : [];
-          const serverNews = filterOutDeletedEntities('news', rawServerNews);
-
-          const newsMap = new Map();
-          serverNews.forEach((item) => newsMap.set(item.id, item));
-          baseNews.forEach((item) => newsMap.set(item.id, item));
-          const finalNews = filterOutDeletedEntities('news', Array.from(newsMap.values()));
-          if (isMounted) setNews(finalNews);
-          setLocalItem('tcg_news_offline', finalNews);
-
-          // 3. SPORTS
-          const currentLocalSports =
-            activeSports !== null ? activeSports : getLocalItem('tcg_sports_offline', null);
-          const baseSports = Array.isArray(currentLocalSports)
-            ? currentLocalSports
-            : filterOutDeletedEntities('sports', INITIAL_SPORTS || []);
-          const serverSports = filterOutDeletedEntities('sports', Array.isArray(data.sports) ? data.sports : []);
-
-          const sportsMap = new Map();
-          serverSports.forEach((item) => sportsMap.set(item.id, item));
-          baseSports.forEach((item) => sportsMap.set(item.id, item));
-          const finalSports = filterOutDeletedEntities('sports', Array.from(sportsMap.values()));
-          if (isMounted) setSports(finalSports);
-          setLocalItem('tcg_sports_offline', finalSports);
-
-          // 4. DIARY
-          const currentLocalDiary =
-            activeDiary !== null ? activeDiary : getLocalItem('tcg_diary_offline', null);
-          const baseDiary = Array.isArray(currentLocalDiary)
-            ? currentLocalDiary
-            : filterOutDeletedEntities('diary', INITIAL_DIARY);
-          const serverDiary = filterOutDeletedEntities('diary', Array.isArray(data.diary) ? data.diary : []);
-
-          const diaryMap = new Map();
-          serverDiary.forEach((item) => diaryMap.set(item.id, item));
-          baseDiary.forEach((item) => diaryMap.set(item.id, item));
-          const finalDiary = filterOutDeletedEntities('diary', Array.from(diaryMap.values()));
-          if (isMounted) setDiary(finalDiary);
-          setLocalItem('tcg_diary_offline', finalDiary);
-
-          // 5. PRINCIPALS
-          const currentLocalPrincipals =
-            activePrincipals !== null ? activePrincipals : getLocalItem('tcg_principals_offline', null);
-          let finalPrincipals = [];
-          if (Array.isArray(currentLocalPrincipals)) {
-            finalPrincipals = filterOutDeletedEntities('principals', currentLocalPrincipals);
-          } else if (Array.isArray(data.principals) && data.principals.length > 0) {
-            finalPrincipals = filterOutDeletedEntities('principals', data.principals);
-          } else {
-            finalPrincipals = filterOutDeletedEntities('principals', DEFAULT_PAST_PRINCIPALS);
-          }
-          if (isMounted) setPrincipals(finalPrincipals);
-          setLocalItem('tcg_principals_offline', finalPrincipals);
+          if (Array.isArray(data.news)) setNews(data.news);
+          else if (Array.isArray(data.posts)) setNews(data.posts);
+          if (Array.isArray(data.sports)) setSports(data.sports);
+          if (Array.isArray(data.diary)) setDiary(data.diary);
+          if (Array.isArray(data.principals)) setPrincipals(data.principals);
         }
-      } catch (err) {
-        console.warn('[App] Server sync offline fallback:', err);
+      } catch {
+        // Local static preview fallback
       }
     }
 
-    initializeAndSyncData();
-
+    loadFromExpressApi();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [cloudEnabled]);
 
   // Sort News: Pinned first, then newest
   const sortedNews = [...news].sort((a, b) => {
@@ -511,49 +416,33 @@ export default function App() {
 
   // Save Settings (Authenticated Admin / Developer)
   const handleSaveSettings = async (updatedFields) => {
-    // 1. Immediately update state and multi-layer persistent storage (IndexedDB + localStorage)
     const merged = { ...settings, ...updatedFields };
-
-    // Productivity Photos: permanently track any deleted photos and save to dedicated offline key
-    if (Array.isArray(updatedFields.productivityPhotos)) {
-      const newPhotoIds = new Set(updatedFields.productivityPhotos.map((p) => p.id).filter(Boolean));
-      (settings.productivityPhotos || DEFAULT_SCHOOL_CONFIG.productivityPhotos || []).forEach((p) => {
-        if (p.id && !newPhotoIds.has(p.id)) {
-          recordDeletedEntityId('productivityPhotos', p.id);
-        }
-      });
-      const filteredPhotos = filterOutDeletedEntities('productivityPhotos', updatedFields.productivityPhotos);
-      merged.productivityPhotos = filteredPhotos;
-      setLocalItem('tcg_productivity_photos_offline', filteredPhotos);
-    }
-
     setSettings(merged);
-    setLocalItem('tcg_settings_offline', merged);
 
     if (Array.isArray(updatedFields.pastPrincipals)) {
-      // If user removed principals from pastPrincipals in EditAboutModal, record them as deleted permanently!
-      const newIds = new Set(updatedFields.pastPrincipals.map((p) => p.id).filter(Boolean));
-      principals.forEach((p) => {
-        if (p.id && !newIds.has(p.id)) {
-          recordDeletedEntityId('principals', p.id);
-        }
-      });
-      const filteredPrincipals = filterOutDeletedEntities('principals', updatedFields.pastPrincipals);
-      setPrincipals(filteredPrincipals);
-      setLocalItem('tcg_principals_offline', filteredPrincipals);
-      try {
-        authFetch('/api/principals', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(filteredPrincipals)
-        }).catch(() => {});
-      } catch {}
+      setPrincipals(updatedFields.pastPrincipals);
     }
 
-    showToast('Website details updated and saved successfully!');
+    if (cloudEnabled) {
+      try {
+        await saveCloudSettings(updatedFields);
+        showToast('Website details updated live across all devices!');
+      } catch (err) {
+        console.error('[Settings] Cloud save failed:', err);
+        showToast(`Cloud save error: ${err?.message || 'Check Firebase rules & connection.'}`);
+      }
+      return;
+    }
 
-    // 2. Asynchronously sync to backend
+    // Fallback: Express API when running locally without Firebase env vars
     try {
+      if (Array.isArray(updatedFields.pastPrincipals)) {
+        await authFetch('/api/principals', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedFields.pastPrincipals)
+        });
+      }
       const res = await authFetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -567,19 +456,14 @@ export default function App() {
           const cleanSettings = { ...serverSettings };
           delete cleanSettings.success;
           delete cleanSettings.settings;
-
-          // User's local customizations and uploaded photos ALWAYS take precedence over server data
-          const finalMerged = {
-            ...cleanSettings,
-            ...merged,
-            ...(updatedFields.productivityPhotos ? { productivityPhotos: merged.productivityPhotos } : {})
-          };
-          setSettings(finalMerged);
-          setLocalItem('tcg_settings_offline', finalMerged);
+          setSettings((prev) => ({ ...prev, ...cleanSettings }));
         }
+        showToast('Website details updated successfully!');
+      } else {
+        showToast('Saved in session only — configure Firebase to publish globally!');
       }
     } catch {
-      // Offline fallback already safely stored
+      showToast('Server unreachable — configure Firebase to publish globally!');
     }
   };
 
@@ -589,16 +473,29 @@ export default function App() {
     const postData = {
       ...newsPayload,
       id: newsPayload.id || `news-${Date.now()}`,
+      type: 'news',
+      author: newsPayload.author || currentUser?.name || 'Thakshila College Admin',
+      authorRole:
+        newsPayload.authorRole ||
+        (currentUser?.role === 'developer' ? 'Master Administrator' : 'Official Editorial Admin'),
+      likes: newsPayload.likes ?? 0,
       createdAt: newsPayload.createdAt || new Date().toISOString()
     };
 
-    setNews((prev) => {
-      const next = isEdit
-        ? prev.map((item) => (item.id === postData.id ? postData : item))
-        : [postData, ...prev];
-      setLocalItem('tcg_news_offline', next);
-      return next;
-    });
+    if (cloudEnabled) {
+      try {
+        await saveCloudEntity(COLLECTIONS.NEWS, postData);
+        showToast(isEdit ? 'News post updated live!' : 'New school news published live!');
+      } catch (err) {
+        console.error('[News] Cloud save error:', err);
+        showToast(`Failed to publish news: ${err?.message || 'Check permissions'}`);
+      }
+      return;
+    }
+
+    setNews((prev) =>
+      isEdit ? prev.map((item) => (item.id === postData.id ? postData : item)) : [postData, ...prev]
+    );
     showToast(isEdit ? 'News post updated!' : 'New school news published!');
 
     try {
@@ -609,21 +506,23 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newsPayload)
       });
-    } catch {
-      // Offline fallback already safely stored
-    }
+    } catch {}
   };
 
   const handleDeleteNews = async (id) => {
     if (!window.confirm('Are you sure you want to delete this news post?')) return;
-    recordDeletedEntityId('news', id);
-    setNews((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      setLocalItem('tcg_news_offline', next);
-      return next;
-    });
-    showToast('News post deleted.');
+    if (cloudEnabled) {
+      try {
+        await deleteCloudEntity(COLLECTIONS.NEWS, id);
+        showToast('News post deleted permanently.');
+      } catch (err) {
+        showToast(`Failed to delete news: ${err?.message || 'Error'}`);
+      }
+      return;
+    }
 
+    setNews((prev) => prev.filter((item) => item.id !== id));
+    showToast('News post deleted.');
     try {
       await authFetch(`/api/news/${id}`, { method: 'DELETE' });
     } catch {}
@@ -632,31 +531,28 @@ export default function App() {
   const handleLikeNews = async (id) => {
     const alreadyLiked = likedIds.includes(id);
     const delta = alreadyLiked ? -1 : 1;
-
-    const updated = alreadyLiked
-      ? likedIds.filter((item) => item !== id)
-      : [...likedIds, id];
+    const updated = alreadyLiked ? likedIds.filter((item) => item !== id) : [...likedIds, id];
 
     setLikedIds(updated);
     setLocalItem('tcg_liked_items', updated);
 
+    if (cloudEnabled) {
+      await incrementCloudCounter(COLLECTIONS.NEWS, id, 'likes', delta);
+      return;
+    }
+
     setNews((prev) =>
       prev.map((item) =>
-        item.id === id
-          ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) }
-          : item
+        item.id === id ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) } : item
       )
     );
-
     try {
       await fetch(`/api/news/${id}/like`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ delta })
       });
-    } catch {
-      // Offline fallback
-    }
+    } catch {}
   };
 
   // Sports & Athletics Handlers (Authenticated Admin / Developer)
@@ -665,16 +561,24 @@ export default function App() {
     const postData = {
       ...sportsPayload,
       id: sportsPayload.id || `sports-${Date.now()}`,
+      likes: sportsPayload.likes ?? 0,
       createdAt: sportsPayload.createdAt || new Date().toISOString()
     };
 
-    setSports((prev) => {
-      const next = isEdit
-        ? prev.map((item) => (item.id === postData.id ? postData : item))
-        : [postData, ...prev];
-      setLocalItem('tcg_sports_offline', next);
-      return next;
-    });
+    if (cloudEnabled) {
+      try {
+        await saveCloudEntity(COLLECTIONS.SPORTS, postData);
+        showToast(isEdit ? 'Sports report updated live!' : 'Sports match report published live!');
+      } catch (err) {
+        console.error('[Sports] Cloud save error:', err);
+        showToast(`Failed to publish sports report: ${err?.message || 'Check permissions'}`);
+      }
+      return;
+    }
+
+    setSports((prev) =>
+      isEdit ? prev.map((item) => (item.id === postData.id ? postData : item)) : [postData, ...prev]
+    );
     showToast(isEdit ? 'Sports report updated!' : 'New sports match report published!');
 
     try {
@@ -685,21 +589,23 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sportsPayload)
       });
-    } catch {
-      // Safely stored
-    }
+    } catch {}
   };
 
   const handleDeleteSports = async (id) => {
     if (!window.confirm('Are you sure you want to delete this sports report?')) return;
-    recordDeletedEntityId('sports', id);
-    setSports((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      setLocalItem('tcg_sports_offline', next);
-      return next;
-    });
-    showToast('Sports report deleted successfully.');
+    if (cloudEnabled) {
+      try {
+        await deleteCloudEntity(COLLECTIONS.SPORTS, id);
+        showToast('Sports report deleted permanently.');
+      } catch (err) {
+        showToast(`Failed to delete sports report: ${err?.message || 'Error'}`);
+      }
+      return;
+    }
 
+    setSports((prev) => prev.filter((item) => item.id !== id));
+    showToast('Sports report deleted successfully.');
     try {
       await authFetch(`/api/sports/${id}`, { method: 'DELETE' });
     } catch {}
@@ -715,23 +621,23 @@ export default function App() {
     setLikedIds(updated);
     setLocalItem('tcg_liked_items', updated);
 
+    if (cloudEnabled) {
+      await incrementCloudCounter(COLLECTIONS.SPORTS, id, 'likes', delta);
+      return;
+    }
+
     setSports((prev) =>
       prev.map((item) =>
-        item.id === id
-          ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) }
-          : item
+        item.id === id ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) } : item
       )
     );
-
     try {
       await fetch(`/api/sports/${id}/like`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ delta })
       });
-    } catch {
-      // Offline fallback
-    }
+    } catch {}
   };
 
   // Thakshila Diary Handlers (Authenticated Admin / Developer)
@@ -740,16 +646,24 @@ export default function App() {
     const entryData = {
       ...diaryPayload,
       id: diaryPayload.id || `diary-${Date.now()}`,
+      likes: diaryPayload.likes ?? 0,
       createdAt: diaryPayload.createdAt || new Date().toISOString()
     };
 
-    setDiary((prev) => {
-      const next = isEdit
-        ? prev.map((item) => (item.id === entryData.id ? entryData : item))
-        : [entryData, ...prev];
-      setLocalItem('tcg_diary_offline', next);
-      return next;
-    });
+    if (cloudEnabled) {
+      try {
+        await saveCloudEntity(COLLECTIONS.DIARY, entryData);
+        showToast(isEdit ? 'Diary entry updated live!' : 'New memory published live to Thakshila Diary!');
+      } catch (err) {
+        console.error('[Diary] Cloud save error:', err);
+        showToast(`Failed to publish diary entry: ${err?.message || 'Check permissions'}`);
+      }
+      return;
+    }
+
+    setDiary((prev) =>
+      isEdit ? prev.map((item) => (item.id === entryData.id ? entryData : item)) : [entryData, ...prev]
+    );
     showToast(isEdit ? 'Diary entry updated!' : 'New memory added to Thakshila Diary!');
 
     try {
@@ -760,22 +674,24 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(diaryPayload)
       });
-    } catch {
-      // Safely stored
-    }
+    } catch {}
   };
 
   const handleDeleteDiary = async (id) => {
     if (!window.confirm('Are you sure you want to delete this Thakshila Diary entry?'))
       return;
-    recordDeletedEntityId('diary', id);
-    setDiary((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      setLocalItem('tcg_diary_offline', next);
-      return next;
-    });
-    showToast('Diary entry deleted.');
+    if (cloudEnabled) {
+      try {
+        await deleteCloudEntity(COLLECTIONS.DIARY, id);
+        showToast('Diary entry deleted permanently.');
+      } catch (err) {
+        showToast(`Failed to delete diary entry: ${err?.message || 'Error'}`);
+      }
+      return;
+    }
 
+    setDiary((prev) => prev.filter((item) => item.id !== id));
+    showToast('Diary entry deleted.');
     try {
       await authFetch(`/api/diary/${id}`, { method: 'DELETE' });
     } catch {}
@@ -784,54 +700,51 @@ export default function App() {
   const handleLikeDiary = async (id) => {
     const alreadyLiked = likedIds.includes(id);
     const delta = alreadyLiked ? -1 : 1;
-
-    const updated = alreadyLiked
-      ? likedIds.filter((item) => item !== id)
-      : [...likedIds, id];
+    const updated = alreadyLiked ? likedIds.filter((item) => item !== id) : [...likedIds, id];
 
     setLikedIds(updated);
     setLocalItem('tcg_liked_items', updated);
 
+    if (cloudEnabled) {
+      await incrementCloudCounter(COLLECTIONS.DIARY, id, 'likes', delta);
+      return;
+    }
+
     setDiary((prev) =>
       prev.map((item) =>
-        item.id === id
-          ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) }
-          : item
+        item.id === id ? { ...item, likes: Math.max(0, (item.likes || 0) + delta) } : item
       )
     );
-
     try {
       await fetch(`/api/diary/${id}/like`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ delta })
       });
-    } catch {
-      // Offline fallback
-    }
+    } catch {}
   };
 
   // Past Principals Handlers (Authenticated Admin / Developer)
   const handleSavePrincipal = async (principalPayload) => {
     const isEdit = Boolean(principalPayload.id);
-    let nextList;
+    const record = isEdit
+      ? principalPayload
+      : { ...principalPayload, id: `principal-${Date.now()}`, order: principals.length + 1 };
 
-    if (isEdit) {
-      nextList = principals.map((p) =>
-        p.id === principalPayload.id ? { ...p, ...principalPayload } : p
-      );
-    } else {
-      const newPrincipal = {
-        ...principalPayload,
-        id: `principal-${Date.now()}`
-      };
-      // User wants latest first, so newly added goes to top
-      nextList = [newPrincipal, ...principals];
+    if (cloudEnabled) {
+      try {
+        await saveCloudEntity(COLLECTIONS.PRINCIPALS, record);
+        showToast(isEdit ? 'Principal details updated live!' : 'New Principal published live!');
+      } catch (err) {
+        showToast(`Failed to save principal: ${err?.message || 'Error'}`);
+      }
+      return;
     }
 
-    // Immediately update state and multi-layer persistent storage (IndexedDB + localStorage)
+    const nextList = isEdit
+      ? principals.map((p) => (p.id === record.id ? { ...p, ...record } : p))
+      : [record, ...principals];
     setPrincipals(nextList);
-    setLocalItem('tcg_principals_offline', nextList);
     showToast(isEdit ? 'Principal details updated!' : 'New Principal added to Hall of Leadership!');
 
     try {
@@ -840,41 +753,47 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(nextList)
       });
-    } catch {
-      // Safely persisted in browser
-    }
+    } catch {}
   };
 
   const handleDeletePrincipal = async (id) => {
     if (!window.confirm('Are you sure you want to remove this principal record?')) return;
-    recordDeletedEntityId('principals', id);
+    if (cloudEnabled) {
+      try {
+        await deleteCloudEntity(COLLECTIONS.PRINCIPALS, id);
+        showToast('Principal record deleted permanently.');
+      } catch (err) {
+        showToast(`Failed to delete principal: ${err?.message || 'Error'}`);
+      }
+      return;
+    }
+
     const nextList = principals.filter((p) => p.id !== id);
     setPrincipals(nextList);
-    setLocalItem('tcg_principals_offline', nextList);
     showToast('Principal record removed.');
-
     try {
       await authFetch(`/api/principals/${id}`, { method: 'DELETE' });
     } catch {}
   };
 
   const handleSavePrincipals = async (updatedList) => {
-    const newIds = new Set((updatedList || []).map((p) => p.id).filter(Boolean));
-    principals.forEach((p) => {
-      if (p.id && !newIds.has(p.id)) {
-        recordDeletedEntityId('principals', p.id);
+    if (cloudEnabled) {
+      try {
+        await saveCloudPrincipalsList(updatedList);
+        showToast('Past Principals list saved live!');
+      } catch (err) {
+        showToast(`Failed to save principals: ${err?.message || 'Error'}`);
       }
-    });
-    const filtered = filterOutDeletedEntities('principals', updatedList || []);
-    setPrincipals(filtered);
-    setLocalItem('tcg_principals_offline', filtered);
-    showToast('Past Principals order saved.');
+      return;
+    }
 
+    setPrincipals(updatedList || []);
+    showToast('Past Principals order saved.');
     try {
       await authFetch('/api/principals', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(filtered)
+        body: JSON.stringify(updatedList || [])
       });
     } catch {}
   };
@@ -942,6 +861,21 @@ export default function App() {
 
       {/* Main Pages */}
       <main className="main-content">
+        {isAdmin && !cloudEnabled && (
+          <div
+            style={{
+              background: '#fffbeb',
+              borderBottom: '1px solid #f59e0b',
+              color: '#92400e',
+              padding: '10px 16px',
+              fontSize: '0.85rem',
+              textAlign: 'center',
+              fontWeight: 600
+            }}
+          >
+            Admin Notice: Firebase Cloud Environment Variables (VITE_FIREBASE_*) are not configured yet. Add them in Vercel so edits sync live across all devices worldwide.
+          </div>
+        )}
         {activeTab === 'home' && (
           <Home
             settings={settings}
