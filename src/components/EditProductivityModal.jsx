@@ -22,7 +22,7 @@ import { getDirectImageUrl } from '../utils/driveHelpers';
 export function getYouTubeEmbedUrl(url, autoplay = false) {
   if (!url) {
     const base = 'https://www.youtube.com/embed/r1cWbnvVHao';
-    return autoplay ? `${base}?autoplay=1&mute=1&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
+    return autoplay ? `${base}?autoplay=1&mute=0&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
   }
   const str = String(url).trim();
   let videoId = 'r1cWbnvVHao';
@@ -43,7 +43,7 @@ export function getYouTubeEmbedUrl(url, autoplay = false) {
   }
 
   const base = `https://www.youtube.com/embed/${videoId}`;
-  return autoplay ? `${base}?autoplay=1&mute=1&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
+  return autoplay ? `${base}?autoplay=1&mute=0&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
 }
 
 export default function EditProductivityModal({

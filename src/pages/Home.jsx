@@ -23,12 +23,15 @@ import {
   Camera,
   X,
   Maximize2,
-  Circle
+  Circle,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import SchoolCrest from '../components/SchoolCrest';
 import PostCard from '../components/PostCard';
 import EditProductivityModal, { getYouTubeEmbedUrl } from '../components/EditProductivityModal';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
+import { renderFormattedParagraphs } from '../utils/formatText';
 
 export default function Home({
   settings,
@@ -55,38 +58,59 @@ export default function Home({
   const [isProductivityModalOpen, setIsProductivityModalOpen] = useState(false);
   const [selectedLightboxPhoto, setSelectedLightboxPhoto] = useState(null);
   const [videoInView, setVideoInView] = useState(false);
+  const [isVideoMuted, setIsVideoMuted] = useState(false);
   const videoColRef = useRef(null);
   const videoIframeRef = useRef(null);
   const hasAutoplayTriggeredRef = useRef(false);
+  const isVideoVisibleRef = useRef(false);
+
+  const sendYouTubeCommand = (func, args = []) => {
+    try {
+      videoIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        '*'
+      );
+    } catch {}
+  };
 
   useEffect(() => {
+    const handleFirstInteraction = () => {
+      if (isVideoVisibleRef.current && !isVideoMuted) {
+        sendYouTubeCommand('unMute');
+        sendYouTubeCommand('setVolume', [100]);
+        sendYouTubeCommand('playVideo');
+      }
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
+
     if (!('IntersectionObserver' in window)) {
       setVideoInView(true);
-      return;
+      isVideoVisibleRef.current = true;
+      return () => {
+        window.removeEventListener('pointerdown', handleFirstInteraction);
+      };
     }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
+        isVideoVisibleRef.current = entry.isIntersecting;
         if (entry.isIntersecting) {
           if (!hasAutoplayTriggeredRef.current) {
             hasAutoplayTriggeredRef.current = true;
             setVideoInView(true);
+            setTimeout(() => {
+              sendYouTubeCommand('unMute');
+              sendYouTubeCommand('setVolume', [100]);
+              sendYouTubeCommand('playVideo');
+            }, 600);
           } else {
-            try {
-              videoIframeRef.current?.contentWindow?.postMessage(
-                JSON.stringify({ event: 'command', func: 'playVideo' }),
-                '*'
-              );
-            } catch {}
+            sendYouTubeCommand('unMute');
+            sendYouTubeCommand('setVolume', [100]);
+            sendYouTubeCommand('playVideo');
           }
         } else {
           if (hasAutoplayTriggeredRef.current) {
-            try {
-              videoIframeRef.current?.contentWindow?.postMessage(
-                JSON.stringify({ event: 'command', func: 'pauseVideo' }),
-                '*'
-              );
-            } catch {}
+            sendYouTubeCommand('pauseVideo');
           }
         }
       },
@@ -99,8 +123,21 @@ export default function Home({
 
     return () => {
       observer.disconnect();
+      window.removeEventListener('pointerdown', handleFirstInteraction);
     };
   }, []);
+
+  const handleToggleVideoSound = () => {
+    if (isVideoMuted) {
+      sendYouTubeCommand('unMute');
+      sendYouTubeCommand('setVolume', [100]);
+      sendYouTubeCommand('playVideo');
+      setIsVideoMuted(false);
+    } else {
+      sendYouTubeCommand('mute');
+      setIsVideoMuted(true);
+    }
+  };
 
   const latestNews = (news || []).slice(0, 3);
   const latestSports = (sports || []).slice(0, 3);
@@ -247,10 +284,13 @@ export default function Home({
             <h2 className="home-flag-title">
               {settings.flagTitle || 'The College Flag — Symbol of Pride & Valour'}
             </h2>
-            <p className="home-flag-caption">
-              {settings.flagCaption ||
-                'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.'}
-            </p>
+            <div className="home-flag-caption-wrap">
+              {renderFormattedParagraphs(
+                settings.flagCaption ||
+                  'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.',
+                'home-flag-caption'
+              )}
+            </div>
 
             {isAdmin && isEditMode && (
               <button
@@ -291,9 +331,12 @@ export default function Home({
               <h2 className="home-flag-title">
                 {settings.schoolLogoTitle || DEFAULT_SCHOOL_CONFIG.schoolLogoTitle}
               </h2>
-              <p className="home-flag-caption">
-                {settings.schoolLogoCaption || DEFAULT_SCHOOL_CONFIG.schoolLogoCaption}
-              </p>
+              <div className="home-flag-caption-wrap">
+                {renderFormattedParagraphs(
+                  settings.schoolLogoCaption || DEFAULT_SCHOOL_CONFIG.schoolLogoCaption,
+                  'home-flag-caption'
+                )}
+              </div>
 
               {isAdmin && isEditMode && (
                 <button
@@ -326,9 +369,12 @@ export default function Home({
               <h2 className="home-flag-title">
                 {settings.productivityLogoTitle || DEFAULT_SCHOOL_CONFIG.productivityLogoTitle}
               </h2>
-              <p className="home-flag-caption">
-                {settings.productivityLogoCaption || DEFAULT_SCHOOL_CONFIG.productivityLogoCaption}
-              </p>
+              <div className="home-flag-caption-wrap">
+                {renderFormattedParagraphs(
+                  settings.productivityLogoCaption || DEFAULT_SCHOOL_CONFIG.productivityLogoCaption,
+                  'home-flag-caption'
+                )}
+              </div>
 
               {isAdmin && isEditMode && (
                 <button
@@ -446,25 +492,39 @@ export default function Home({
                 <span className="video-tag">
                   <Video size={14} /> Official Documentary &amp; Award Presentation
                 </span>
-                <a
-                  href={settings.productivityVideoUrl || 'https://youtu.be/r1cWbnvVHao?si=qMkAmTCHn8aDzW_H'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="video-watch-link"
-                  title="Open video in YouTube"
-                >
-                  <span>Watch on YouTube</span>
-                  <ExternalLink size={13} />
-                </a>
+                <div className="productivity-video-actions">
+                  <button
+                    type="button"
+                    onClick={handleToggleVideoSound}
+                    className={`btn-video-sound-toggle ${isVideoMuted ? 'muted' : ''}`}
+                    title={isVideoMuted ? 'Turn video sound ON' : 'Mute video sound'}
+                  >
+                    {isVideoMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    <span>{isVideoMuted ? 'Sound Off' : 'Sound On'}</span>
+                  </button>
+                  <a
+                    href={settings.productivityVideoUrl || 'https://youtu.be/r1cWbnvVHao?si=qMkAmTCHn8aDzW_H'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="video-watch-link"
+                    title="Open video in YouTube"
+                  >
+                    <span>Watch on YouTube</span>
+                    <ExternalLink size={13} />
+                  </a>
+                </div>
               </div>
             </div>
 
             {/* Right: Victory Narrative & Key Pillars */}
             <div className="productivity-narrative-col">
-              <p className="productivity-lead-para">
-                {settings.productivityDesc ||
-                  'Gampaha Thakshila College proudly achieved All-Island 2nd Place in the Advanced Level Schools category at the prestigious National Productivity Awards Competition organized by the National Productivity Secretariat. This distinguished honour celebrates our vibrant 5S productivity culture, sustainable eco-friendly campus environment, cutting-edge facilities, and disciplined student community.'}
-              </p>
+              <div className="productivity-lead-wrap">
+                {renderFormattedParagraphs(
+                  settings.productivityDesc ||
+                    'Gampaha Thakshila College proudly achieved All-Island 2nd Place in the Advanced Level Schools category at the prestigious National Productivity Awards Competition organized by the National Productivity Secretariat. This distinguished honour celebrates our vibrant 5S productivity culture, sustainable eco-friendly campus environment, cutting-edge facilities, and disciplined student community.',
+                  'productivity-lead-para'
+                )}
+              </div>
 
               <div className="productivity-pillars-grid">
                 <div className="prod-pillar-card">

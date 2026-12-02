@@ -35,6 +35,7 @@ import {
 import SchoolCrest from '../components/SchoolCrest';
 import EditAboutModal from '../components/EditAboutModal';
 import { DEFAULT_SCHOOL_CONFIG } from '../config';
+import { renderFormattedParagraphs } from '../utils/formatText';
 
 export default function About({
   settings,
@@ -671,10 +672,13 @@ export default function About({
               <h2 className="home-flag-title">
                 {s.flagTitle || 'The College Flag — Symbol of Pride & Valour'}
               </h2>
-              <p className="home-flag-caption">
-                {s.flagCaption ||
-                  'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.'}
-              </p>
+              <div className="home-flag-caption-wrap">
+                {renderFormattedParagraphs(
+                  s.flagCaption ||
+                    'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.',
+                  'home-flag-caption'
+                )}
+              </div>
             </div>
           </div>
 

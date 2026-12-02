@@ -76,9 +76,10 @@ export default function EditSettingsModal({
   const [saving, setSaving] = useState(false);
   const schoolLogoInputRef = useRef(null);
   const prodLogoInputRef = useRef(null);
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
-    if (settings && isOpen) {
+    if (isOpen && !prevOpenRef.current && settings) {
       setFormData({
         schoolName: settings.schoolName || 'Thakshila College - Gampaha',
         motto: settings.motto || 'Knowledge Gives Discipline',
@@ -134,7 +135,8 @@ export default function EditSettingsModal({
           'Fluttering proudly in maroon and gold, the Thakshila College flag embodies decades of academic excellence, discipline, and noble Buddhist traditions. It stands as a beacon of honor and wisdom for generations of Thakshilians.'
       });
     }
-  }, [settings, isOpen]);
+    prevOpenRef.current = isOpen;
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
