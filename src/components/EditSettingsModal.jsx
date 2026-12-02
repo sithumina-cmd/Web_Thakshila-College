@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Save,
   X,
@@ -17,9 +17,14 @@ import {
   Youtube,
   Instagram,
   Share2,
-  Flag
+  Flag,
+  Trophy,
+  Upload
 } from 'lucide-react';
 import TikTokIcon from './TikTokIcon';
+import { DEFAULT_SCHOOL_CONFIG } from '../config';
+import { compressImageFile } from '../utils/imageHelpers';
+import { getDirectImageUrl } from '../utils/driveHelpers';
 
 export default function EditSettingsModal({
   isOpen,
@@ -39,6 +44,11 @@ export default function EditSettingsModal({
     heroDesc: '',
     heroImage: '',
     schoolLogo: '',
+    schoolLogoTitle: '',
+    schoolLogoCaption: '',
+    productivityLogo: '',
+    productivityLogoTitle: '',
+    productivityLogoCaption: '',
     stat1Number: '',
     stat1Label: '',
     stat2Number: '',
@@ -64,6 +74,8 @@ export default function EditSettingsModal({
     flagCaption: ''
   });
   const [saving, setSaving] = useState(false);
+  const schoolLogoInputRef = useRef(null);
+  const prodLogoInputRef = useRef(null);
 
   useEffect(() => {
     if (settings && isOpen) {
@@ -84,6 +96,11 @@ export default function EditSettingsModal({
           'Empowering generations of disciplined, innovative, and visionary leaders. Welcome to the official web portal of Thakshila College - Gampaha.',
         heroImage: settings.heroImage || '/Pictures/Front of School.jpeg',
         schoolLogo: settings.schoolLogo || '/Pictures/School Logo.png',
+        schoolLogoTitle: settings.schoolLogoTitle || DEFAULT_SCHOOL_CONFIG.schoolLogoTitle,
+        schoolLogoCaption: settings.schoolLogoCaption || DEFAULT_SCHOOL_CONFIG.schoolLogoCaption,
+        productivityLogo: settings.productivityLogo || '/Pictures/Productivity Logo.png',
+        productivityLogoTitle: settings.productivityLogoTitle || DEFAULT_SCHOOL_CONFIG.productivityLogoTitle,
+        productivityLogoCaption: settings.productivityLogoCaption || DEFAULT_SCHOOL_CONFIG.productivityLogoCaption,
         stat1Number: settings.stat1Number || '2000+',
         stat1Label: settings.stat1Label || 'Students Enrolled',
         stat2Number: settings.stat2Number || '95',
@@ -134,11 +151,30 @@ export default function EditSettingsModal({
     });
   };
 
+  const handleLogoUpload = async (field, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 900, 0.88);
+      if (compressed) {
+        setFormData((prev) => ({ ...prev, [field]: compressed }));
+      }
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await onSaveSettings(formData);
+      await onSaveSettings({
+        ...formData,
+        heroImage: getDirectImageUrl(formData.heroImage),
+        flagImage: getDirectImageUrl(formData.flagImage),
+        schoolLogo: getDirectImageUrl(formData.schoolLogo),
+        productivityLogo: getDirectImageUrl(formData.productivityLogo)
+      });
       onClose();
     } finally {
       setSaving(false);
@@ -596,6 +632,136 @@ export default function EditSettingsModal({
                 value={formData.flagCaption}
                 onChange={handleChange}
                 placeholder="Write the historical significance or caption for the college flag..."
+                required
+              />
+            </div>
+          </div>
+
+          {/* 9. School Logo & Productivity Logo Spotlights */}
+          <div className="settings-section-card">
+            <h4>
+              <Trophy size={16} /> 9. School Logo &amp; Productivity Logo Spotlights
+            </h4>
+            <p className="settings-section-help" style={{ fontSize: '0.8rem', color: 'var(--slate-500)', margin: '4px 0 12px' }}>
+              Displayed side-by-side below the College Flag on the Home page (Logo on top, Title &amp; Caption underneath).
+            </p>
+
+            {/* School Logo Fields */}
+            <div className="meta-field">
+              <label>
+                <Image size={13} /> School Logo Image Path, URL or Upload
+              </label>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  name="schoolLogo"
+                  value={formData.schoolLogo}
+                  onChange={handleChange}
+                  placeholder="/Pictures/School Logo.png"
+                  style={{ flex: 1 }}
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn-upload-trigger"
+                  onClick={() => schoolLogoInputRef.current?.click()}
+                >
+                  <Upload size={13} />
+                  <span>Upload</span>
+                </button>
+                <input
+                  ref={schoolLogoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleLogoUpload('schoolLogo', e)}
+                  style={{ display: 'none' }}
+                />
+              </div>
+            </div>
+            <div className="meta-field" style={{ marginTop: '10px' }}>
+              <label>
+                <Sparkles size={13} /> School Logo Title
+              </label>
+              <input
+                type="text"
+                name="schoolLogoTitle"
+                value={formData.schoolLogoTitle}
+                onChange={handleChange}
+                placeholder="The School Logo — Thakshila College Crest"
+                required
+              />
+            </div>
+            <div className="meta-field" style={{ marginTop: '10px' }}>
+              <label>
+                <Compass size={13} /> School Logo Caption / Description
+              </label>
+              <textarea
+                name="schoolLogoCaption"
+                rows={3}
+                value={formData.schoolLogoCaption}
+                onChange={handleChange}
+                placeholder="Write a caption describing the School Logo..."
+                required
+              />
+            </div>
+
+            <hr style={{ border: 'none', borderTop: '1px dashed var(--slate-200)', margin: '16px 0' }} />
+
+            {/* Productivity Logo Fields */}
+            <div className="meta-field">
+              <label>
+                <Image size={13} /> Productivity Logo Image Path, URL or Upload
+              </label>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  name="productivityLogo"
+                  value={formData.productivityLogo}
+                  onChange={handleChange}
+                  placeholder="/Pictures/Productivity Logo.png"
+                  style={{ flex: 1 }}
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn-upload-trigger"
+                  onClick={() => prodLogoInputRef.current?.click()}
+                >
+                  <Upload size={13} />
+                  <span>Upload</span>
+                </button>
+                <input
+                  ref={prodLogoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleLogoUpload('productivityLogo', e)}
+                  style={{ display: 'none' }}
+                />
+              </div>
+            </div>
+            <div className="meta-field" style={{ marginTop: '10px' }}>
+              <label>
+                <Sparkles size={13} /> Productivity Logo Title
+              </label>
+              <input
+                type="text"
+                name="productivityLogoTitle"
+                value={formData.productivityLogoTitle}
+                onChange={handleChange}
+                placeholder="Productivity Logo — Beyond the Best"
+                required
+              />
+            </div>
+            <div className="meta-field" style={{ marginTop: '10px' }}>
+              <label>
+                <Compass size={13} /> Productivity Logo Caption / Description
+              </label>
+              <textarea
+                name="productivityLogoCaption"
+                rows={3}
+                value={formData.productivityLogoCaption}
+                onChange={handleChange}
+                placeholder="Write a caption describing the Productivity Logo..."
                 required
               />
             </div>

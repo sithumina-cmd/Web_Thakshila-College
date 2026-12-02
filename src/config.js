@@ -23,7 +23,13 @@ export const DEFAULT_SCHOOL_CONFIG = {
     'Empowering generations of disciplined, innovative, and visionary leaders. Welcome to the official web portal of Thakshila College - Gampaha.',
   heroImage: '/Pictures/Front of School.jpeg',
   schoolLogo: '/Pictures/School Logo.png',
+  schoolLogoTitle: 'The School Logo — Thakshila College Crest',
+  schoolLogoCaption:
+    'The circular Maroon and Gold crest centers around a blazing Dharma Lamp (Pahana) radiating rays of wisdom, crowned by the timeless motto "Be a Lamp Unto the World". It embodies eternal learning, discipline, and collegiate unity.',
   productivityLogo: '/Pictures/Productivity Logo.png',
+  productivityLogoTitle: 'Productivity Logo — Beyond the Best',
+  productivityLogoCaption:
+    'The official emblem celebrating Thakshila College’s All-Island distinction at the National Productivity Awards — symbolizing continuous innovation, 5S excellence, and a vibrant eco-friendly campus culture.',
 
   // Key Highlights & Statistics Strip (Editable)
   stat1Number: '2000+',

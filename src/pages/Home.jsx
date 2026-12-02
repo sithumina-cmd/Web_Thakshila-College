@@ -268,27 +268,79 @@ export default function Home({
 
       {/* 
         ============================================================
-        5. SCHOOL LOGO SECTION
+        5. SCHOOL LOGO & PRODUCTIVITY LOGO SPOTLIGHTS (Column Cards)
         ============================================================
       */}
       <section className="home-school-logo-section container">
-        <div className="section-heading-center">
-          <h2 className="section-title">School Logo</h2>
-          {/* Dual Crests: School Logo & National Productivity Award Logo */}
-          <div className="vm-heading-logos">
-            <img
-              src={settings.schoolLogo || '/Pictures/School Logo.png'}
-              alt="Thakshila College Crest"
-              className="vm-header-logo school-crest"
-              title="Thakshila College Crest"
-            />
-            <div className="vm-logos-divider" aria-hidden="true" />
-            <img
-              src={settings.productivityLogo || '/Pictures/Productivity Logo.png'}
-              alt="Beyond the Best — Thakshila College Gampaha"
-              className="vm-header-logo productivity-crest"
-              title="Beyond the Best — Thakshila College Gampaha"
-            />
+        <div className="home-emblems-grid">
+          {/* Left Column Card: School Logo */}
+          <div className="home-emblem-card">
+            <div className="home-emblem-logo-box">
+              <img
+                src={settings.schoolLogo || '/Pictures/School Logo.png'}
+                alt={settings.schoolLogoTitle || 'Thakshila College Crest'}
+                className="home-emblem-logo-img school-crest"
+                loading="lazy"
+              />
+            </div>
+
+            <div className="home-emblem-content-box">
+              <span className="section-eyebrow">
+                <Sparkles size={13} /> OFFICIAL SCHOOL LOGO
+              </span>
+              <h2 className="home-flag-title">
+                {settings.schoolLogoTitle || DEFAULT_SCHOOL_CONFIG.schoolLogoTitle}
+              </h2>
+              <p className="home-flag-caption">
+                {settings.schoolLogoCaption || DEFAULT_SCHOOL_CONFIG.schoolLogoCaption}
+              </p>
+
+              {isAdmin && isEditMode && (
+                <button
+                  type="button"
+                  onClick={onOpenEditSettingsModal}
+                  className="btn-flag-edit"
+                >
+                  <Edit size={14} />
+                  <span>Edit School Logo Details</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column Card: Productivity Logo */}
+          <div className="home-emblem-card">
+            <div className="home-emblem-logo-box">
+              <img
+                src={settings.productivityLogo || '/Pictures/Productivity Logo.png'}
+                alt={settings.productivityLogoTitle || 'Beyond the Best — Thakshila College Gampaha'}
+                className="home-emblem-logo-img productivity-crest"
+                loading="lazy"
+              />
+            </div>
+
+            <div className="home-emblem-content-box">
+              <span className="section-eyebrow">
+                <Trophy size={13} /> PRODUCTIVITY EMBLEM
+              </span>
+              <h2 className="home-flag-title">
+                {settings.productivityLogoTitle || DEFAULT_SCHOOL_CONFIG.productivityLogoTitle}
+              </h2>
+              <p className="home-flag-caption">
+                {settings.productivityLogoCaption || DEFAULT_SCHOOL_CONFIG.productivityLogoCaption}
+              </p>
+
+              {isAdmin && isEditMode && (
+                <button
+                  type="button"
+                  onClick={onOpenEditSettingsModal}
+                  className="btn-flag-edit"
+                >
+                  <Edit size={14} />
+                  <span>Edit Productivity Logo Details</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </section>
