@@ -18,8 +18,6 @@ import {
   Medal,
   Video,
   ExternalLink,
-  Leaf,
-  CheckCircle2,
   Camera,
   X,
   Maximize2,
@@ -516,7 +514,7 @@ export default function Home({
               </div>
             </div>
 
-            {/* Right: Victory Narrative & Key Pillars */}
+            {/* Right: Victory Narrative */}
             <div className="productivity-narrative-col">
               <div className="productivity-lead-wrap">
                 {renderFormattedParagraphs(
@@ -524,36 +522,6 @@ export default function Home({
                     'Gampaha Thakshila College proudly achieved All-Island 2nd Place in the Advanced Level Schools category at the prestigious National Productivity Awards Competition organized by the National Productivity Secretariat. This distinguished honour celebrates our vibrant 5S productivity culture, sustainable eco-friendly campus environment, cutting-edge facilities, and disciplined student community.',
                   'productivity-lead-para'
                 )}
-              </div>
-
-              <div className="productivity-pillars-grid">
-                <div className="prod-pillar-card">
-                  <div className="pillar-icon">
-                    <CheckCircle2 size={18} />
-                  </div>
-                  <div>
-                    <strong>Exemplary 5S Culture</strong>
-                    <p>Systematic order, cleanliness, discipline, and waste management across all collegiate sections.</p>
-                  </div>
-                </div>
-                <div className="prod-pillar-card">
-                  <div className="pillar-icon">
-                    <Leaf size={18} />
-                  </div>
-                  <div>
-                    <strong>Sustainable Green Campus</strong>
-                    <p>Eco-friendly, beautifully maintained premises maintained with pride by teachers, parents, and students.</p>
-                  </div>
-                </div>
-                <div className="prod-pillar-card">
-                  <div className="pillar-icon">
-                    <Award size={18} />
-                  </div>
-                  <div>
-                    <strong>National 1AB Distinction</strong>
-                    <p>Recognized across the entire island among leading collegiate institutions in Sri Lanka.</p>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
