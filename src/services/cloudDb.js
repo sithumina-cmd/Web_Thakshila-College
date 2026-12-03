@@ -150,14 +150,37 @@ export function subscribeCloudCore({
   onSettings,
   onPrincipals,
   onProductivityPhotos,
+  onReady,
   onError
 }) {
-  if (!isFirebaseConfigured() || !db) return () => {};
+  if (!isFirebaseConfigured() || !db) {
+    if (onReady) onReady();
+    return () => {};
+  }
 
   let latestRawSettings = {};
   let latestMediaMap = {};
+  let hasSettingsSnap = false;
+  let hasMediaSnap = false;
+  let hasPrincipalsSnap = false;
+  let hasProdPhotosSnap = false;
+  let readyNotified = false;
+
+  const checkCoreReady = () => {
+    if (
+      !readyNotified &&
+      hasSettingsSnap &&
+      hasMediaSnap &&
+      hasPrincipalsSnap &&
+      hasProdPhotosSnap
+    ) {
+      readyNotified = true;
+      if (onReady) onReady();
+    }
+  };
 
   const emitCombinedSettings = () => {
+    if (!hasSettingsSnap || !hasMediaSnap) return;
     const resolved = { ...DEFAULT_SCHOOL_CONFIG, ...latestRawSettings };
     for (const field of SETTINGS_MEDIA_FIELDS) {
       const val = resolved[field];
@@ -169,6 +192,7 @@ export function subscribeCloudCore({
     delete resolved.pastPrincipals;
     delete resolved.productivityPhotos;
     onSettings(resolved);
+    checkCoreReady();
   };
 
   const unsubSettings = onSnapshot(
@@ -176,10 +200,22 @@ export function subscribeCloudCore({
     (snap) => {
       if (snap.exists()) {
         latestRawSettings = snap.data() || {};
+        hasSettingsSnap = true;
         emitCombinedSettings();
+      } else {
+        ensureCloudSeeded().finally(() => {
+          if (!hasSettingsSnap) {
+            hasSettingsSnap = true;
+            emitCombinedSettings();
+          }
+        });
       }
     },
-    (err) => onError && onError(err)
+    (err) => {
+      hasSettingsSnap = true;
+      emitCombinedSettings();
+      if (onError) onError(err);
+    }
   );
 
   const unsubMedia = onSnapshot(
@@ -191,9 +227,14 @@ export function subscribeCloudCore({
         if (data && data.url) nextMap[d.id] = data.url;
       });
       latestMediaMap = nextMap;
+      hasMediaSnap = true;
       emitCombinedSettings();
     },
-    (err) => onError && onError(err)
+    (err) => {
+      hasMediaSnap = true;
+      emitCombinedSettings();
+      if (onError) onError(err);
+    }
   );
 
   const unsubPrincipals = onSnapshot(
@@ -202,9 +243,15 @@ export function subscribeCloudCore({
       const list = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
       list.sort((a, b) => (a.order || 0) - (b.order || 0));
+      hasPrincipalsSnap = true;
       onPrincipals(list);
+      checkCoreReady();
     },
-    (err) => onError && onError(err)
+    (err) => {
+      hasPrincipalsSnap = true;
+      checkCoreReady();
+      if (onError) onError(err);
+    }
   );
 
   const unsubProdPhotos = onSnapshot(
@@ -213,9 +260,15 @@ export function subscribeCloudCore({
       const list = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
       list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      hasProdPhotosSnap = true;
       onProductivityPhotos(list);
+      checkCoreReady();
     },
-    (err) => onError && onError(err)
+    (err) => {
+      hasProdPhotosSnap = true;
+      checkCoreReady();
+      if (onError) onError(err);
+    }
   );
 
   return () => {

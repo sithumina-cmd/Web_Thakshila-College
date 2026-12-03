@@ -53,6 +53,7 @@ import {
 export default function App() {
   const cloudEnabled = isFirebaseConfigured();
   const [activeTab, setActiveTab] = useState('home');
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [settings, setSettings] = useState(DEFAULT_SCHOOL_CONFIG);
   const [news, setNews] = useState(() => (cloudEnabled ? [] : INITIAL_NEWS));
   const [sports, setSports] = useState(() => (cloudEnabled ? [] : (INITIAL_SPORTS || [])));
@@ -184,30 +185,46 @@ export default function App() {
       purgeLegacyBrowserTempStorage();
       ensureCloudSeeded();
 
-      let latestCoreSettings = { ...DEFAULT_SCHOOL_CONFIG };
-      let latestProdPhotos = DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
+      let latestCoreSettings = null;
+      let latestProdPhotos = null;
+      let coreReady = false;
+      let newsReady = false;
+      let sportsReady = false;
+      let diaryReady = false;
+
+      const finishBootIfReady = () => {
+        if (isMounted && coreReady && newsReady && sportsReady && diaryReady) {
+          setIsInitialLoading(false);
+        }
+      };
+
+      const applyCombinedSettings = () => {
+        if (!isMounted || !latestCoreSettings || latestProdPhotos === null) return;
+        setSettings({
+          ...latestCoreSettings,
+          productivityPhotos: latestProdPhotos
+        });
+      };
+
+      const fallbackTimer = setTimeout(() => {
+        if (isMounted) setIsInitialLoading(false);
+      }, 4500);
 
       const unsubCore = subscribeCloudCore({
         onSettings: (resolved) => {
           latestCoreSettings = resolved;
-          if (isMounted) {
-            setSettings({
-              ...latestCoreSettings,
-              productivityPhotos: latestProdPhotos
-            });
-          }
+          applyCombinedSettings();
         },
         onProductivityPhotos: (photos) => {
           latestProdPhotos = photos;
-          if (isMounted) {
-            setSettings({
-              ...latestCoreSettings,
-              productivityPhotos: latestProdPhotos
-            });
-          }
+          applyCombinedSettings();
         },
         onPrincipals: (list) => {
           if (isMounted) setPrincipals(list);
+        },
+        onReady: () => {
+          coreReady = true;
+          finishBootIfReady();
         },
         onError: (err) => {
           console.warn('[App] Firestore sync error:', err?.message || err);
@@ -218,23 +235,42 @@ export default function App() {
         COLLECTIONS.NEWS,
         (list) => {
           if (isMounted) setNews(list);
+          newsReady = true;
+          finishBootIfReady();
+        },
+        () => {
+          newsReady = true;
+          finishBootIfReady();
         }
       );
       const unsubSports = subscribeCloudCollection(
         COLLECTIONS.SPORTS,
         (list) => {
           if (isMounted) setSports(list);
+          sportsReady = true;
+          finishBootIfReady();
+        },
+        () => {
+          sportsReady = true;
+          finishBootIfReady();
         }
       );
       const unsubDiary = subscribeCloudCollection(
         COLLECTIONS.DIARY,
         (list) => {
           if (isMounted) setDiary(list);
+          diaryReady = true;
+          finishBootIfReady();
+        },
+        () => {
+          diaryReady = true;
+          finishBootIfReady();
         }
       );
 
       return () => {
         isMounted = false;
+        clearTimeout(fallbackTimer);
         unsubCore();
         unsubNews();
         unsubSports();
@@ -261,6 +297,8 @@ export default function App() {
         }
       } catch {
         // Local static preview fallback
+      } finally {
+        if (isMounted) setIsInitialLoading(false);
       }
     }
 
@@ -817,6 +855,24 @@ export default function App() {
           }}
         />
         {toast && <div className="toast-notification">{toast}</div>}
+      </div>
+    );
+  }
+
+  // Wait for live Cloud Firestore / API data before revealing the page so default testing placeholders never flash
+  if (isInitialLoading) {
+    return (
+      <div className="cloud-boot-screen" role="status" aria-live="polite">
+        <div className="cloud-boot-card">
+          <img
+            src="/Pictures/School Logo.png"
+            alt="Thakshila College - Gampaha"
+            className="cloud-boot-logo"
+          />
+          <div className="cloud-boot-spinner" aria-hidden="true" />
+          <h2 className="cloud-boot-title">Thakshila College - Gampaha</h2>
+          <p className="cloud-boot-subtitle">Loading official school portal...</p>
+        </div>
       </div>
     );
   }
