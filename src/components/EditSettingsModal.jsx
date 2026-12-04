@@ -9,7 +9,6 @@ import {
   Image,
   Globe,
   Clock,
-  Sparkles,
   BarChart2,
   Target,
   Compass,
@@ -188,7 +187,7 @@ export default function EditSettingsModal({
       <div className="fb-create-modal" onClick={(e) => e.stopPropagation()}>
         <div className="fb-modal-header">
           <div className="modal-title-with-icon">
-            <Sparkles size={20} className="sparkle-gold" />
+            <Globe size={20} className="sparkle-gold" />
             <h3>Edit Website Details & Settings</h3>
           </div>
           <button
@@ -613,7 +612,7 @@ export default function EditSettingsModal({
             </div>
             <div className="meta-field" style={{ marginTop: '10px' }}>
               <label>
-                <Sparkles size={13} /> Flag Section Title
+                <Flag size={13} /> Flag Section Title
               </label>
               <input
                 type="text"
@@ -682,7 +681,7 @@ export default function EditSettingsModal({
             </div>
             <div className="meta-field" style={{ marginTop: '10px' }}>
               <label>
-                <Sparkles size={13} /> School Logo Title
+                <Compass size={13} /> School Logo Title
               </label>
               <input
                 type="text"
@@ -743,7 +742,7 @@ export default function EditSettingsModal({
             </div>
             <div className="meta-field" style={{ marginTop: '10px' }}>
               <label>
-                <Sparkles size={13} /> Productivity Logo Title
+                <Trophy size={13} /> Productivity Logo Title
               </label>
               <input
                 type="text"

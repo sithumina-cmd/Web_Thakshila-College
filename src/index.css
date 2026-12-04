@@ -6528,6 +6528,97 @@ button {
   flex-shrink: 0;
 }
 
+.anthem-audio-player-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+
+.anthem-audio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--gold-300);
+  letter-spacing: 0.01em;
+}
+
+.anthem-audio-element {
+  width: 100%;
+  height: 42px;
+  border-radius: 8px;
+  outline: none;
+}
+
+.anthem-custom-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.anthem-play-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: var(--gold-400, #fbbf24);
+  color: #4c0519;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.anthem-play-btn:hover {
+  background: #fde68a;
+  transform: scale(1.05);
+}
+
+.anthem-time-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.anthem-seek-slider {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #fbbf24;
+  cursor: pointer;
+  height: 6px;
+}
+
+.anthem-mute-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gold-300);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+}
+
+.anthem-mute-btn:hover {
+  background: rgba(251, 191, 36, 0.18);
+}
+
 .anthem-lyrics-box {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -9388,11 +9479,121 @@ button {
   line-height: 1.45;
 }
 
-/* Victory Photo Gallery Section */
+/* Victory Photo Gallery Section (3 Sub-Topics) */
 .productivity-gallery-section {
   border-top: 1px solid #fde68a;
   padding-top: 28px;
   margin-top: 8px;
+}
+
+.prod-gallery-groups-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.prod-gallery-group + .prod-gallery-group {
+  border-top: 1px dashed #fde68a;
+  padding-top: 26px;
+}
+
+.prod-group-empty-admin {
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.prod-group-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.prod-group-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.prod-group-tab:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.prod-group-tab.active {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #92400e;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.12);
+}
+
+.prod-group-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prod-group-count-pill {
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prod-group-tab.active .prod-group-count-pill {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.prod-group-editor-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.prod-photo-order-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  background: #0f172a;
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 720px) {
+  .prod-group-tabs {
+    grid-template-columns: 1fr;
+  }
 }
 
 .prod-gallery-header {

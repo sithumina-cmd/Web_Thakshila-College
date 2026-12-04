@@ -7,7 +7,6 @@ import {
   X,
   Upload,
   Link2,
-  Sparkles,
   Save
 } from 'lucide-react';
 import { compressImageFile } from '../utils/imageHelpers';

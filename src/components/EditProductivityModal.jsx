@@ -8,7 +8,6 @@ import {
   Trash2,
   Save,
   Image as ImageIcon,
-  Sparkles,
   ExternalLink,
   CheckCircle2,
   Eye,
@@ -46,16 +45,29 @@ export function getYouTubeEmbedUrl(url, autoplay = false) {
   return autoplay ? `${base}?autoplay=1&mute=0&playsinline=1&enablejsapi=1` : `${base}?enablejsapi=1`;
 }
 
+const PHOTO_GROUPS = [
+  { num: 1, label: 'Sub-Topic 1', titleKey: 'productivityGroup1Title', subtitleKey: 'productivityGroup1Subtitle' },
+  { num: 2, label: 'Sub-Topic 2', titleKey: 'productivityGroup2Title', subtitleKey: 'productivityGroup2Subtitle' },
+  { num: 3, label: 'Sub-Topic 3', titleKey: 'productivityGroup3Title', subtitleKey: 'productivityGroup3Subtitle' }
+];
+
+function normalizePhotoGroup(groupVal) {
+  const num = Number(groupVal);
+  return num === 1 || num === 2 || num === 3 ? num : 2;
+}
+
 export default function EditProductivityModal({
   isOpen,
   onClose,
   settings,
-  onSaveSettings
+  onSaveSettings,
+  initialGroup = 2
 }) {
   const [formData, setFormData] = useState({});
+  const [activeGroup, setActiveGroup] = useState(normalizePhotoGroup(initialGroup));
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef(null);
-  const itemFileInputRefs = useRef([]);
+  const itemFileInputRefs = useRef({});
   const prevOpenRef = useRef(false);
 
   useEffect(() => {
@@ -65,6 +77,7 @@ export default function EditProductivityModal({
         ? merged.productivityPhotos
         : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
 
+      setActiveGroup(normalizePhotoGroup(initialGroup));
       setFormData({
         productivityTitle:
           merged.productivityTitle ||
@@ -82,11 +95,27 @@ export default function EditProductivityModal({
           merged.productivityDesc ||
           DEFAULT_SCHOOL_CONFIG.productivityDesc ||
           '',
-        productivityPhotos: activePhotos.map((p) => ({ ...p }))
+        productivityGroup1Title:
+          merged.productivityGroup1Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup1Title,
+        productivityGroup1Subtitle:
+          merged.productivityGroup1Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup1Subtitle,
+        productivityGroup2Title:
+          merged.productivityGroup2Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup2Title,
+        productivityGroup2Subtitle:
+          merged.productivityGroup2Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup2Subtitle,
+        productivityGroup3Title:
+          merged.productivityGroup3Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup3Title,
+        productivityGroup3Subtitle:
+          merged.productivityGroup3Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup3Subtitle,
+        productivityPhotos: activePhotos.map((p, idx) => ({
+          ...p,
+          id: String(p.id || `prod-photo-${Date.now()}-${idx}`),
+          group: normalizePhotoGroup(p.group)
+        }))
       });
     }
     prevOpenRef.current = isOpen;
-  }, [isOpen]);
+  }, [isOpen, initialGroup, settings]);
 
   if (!isOpen) return null;
 
@@ -94,21 +123,45 @@ export default function EditProductivityModal({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const getPhotosByGroup = (photosList, groupNum) =>
+    (photosList || []).filter((p) => normalizePhotoGroup(p.group) === groupNum);
+
+  const rebuildFromGroups = (photosList, groupNum, updater) => {
+    const groups = {
+      1: getPhotosByGroup(photosList, 1),
+      2: getPhotosByGroup(photosList, 2),
+      3: getPhotosByGroup(photosList, 3)
+    };
+    groups[groupNum] = updater(groups[groupNum]);
+    return [...groups[1], ...groups[2], ...groups[3]];
+  };
+
   const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     try {
-      const compressed = await compressImageFile(file, 1200, 0.85);
-      if (compressed) {
-        const newPhoto = {
-          id: `prod-photo-${Date.now()}`,
-          url: compressed,
-          title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
-          caption: 'National Productivity Award Celebration moment.'
-        };
+      const uploaded = [];
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const compressed = await compressImageFile(file, 1200, 0.85);
+        if (compressed) {
+          uploaded.push({
+            id: `prod-photo-${Date.now()}-${i}`,
+            group: activeGroup,
+            url: compressed,
+            title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
+            caption: ''
+          });
+        }
+      }
+      if (uploaded.length > 0) {
         setFormData((prev) => ({
           ...prev,
-          productivityPhotos: [newPhoto, ...(prev.productivityPhotos || [])]
+          productivityPhotos: rebuildFromGroups(
+            prev.productivityPhotos,
+            activeGroup,
+            (list) => [...list, ...uploaded]
+          )
         }));
       }
     } finally {
@@ -116,22 +169,18 @@ export default function EditProductivityModal({
     }
   };
 
-  const handleReplacePhotoFile = async (idx, e) => {
+  const handleReplacePhotoFile = async (photoId, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const compressed = await compressImageFile(file, 1000, 0.82);
       if (compressed) {
-        setFormData((prev) => {
-          const copy = [...(prev.productivityPhotos || [])];
-          const oldPhoto = copy[idx];
-          copy[idx] = {
-            ...oldPhoto,
-            id: oldPhoto?.id || `prod-photo-${Date.now()}-${idx}`,
-            url: compressed
-          };
-          return { ...prev, productivityPhotos: copy };
-        });
+        setFormData((prev) => ({
+          ...prev,
+          productivityPhotos: (prev.productivityPhotos || []).map((p) =>
+            p.id === photoId ? { ...p, url: compressed } : p
+          )
+        }));
       }
     } finally {
       e.target.value = '';
@@ -139,43 +188,62 @@ export default function EditProductivityModal({
   };
 
   const handleAddBlankPhoto = () => {
+    const newCard = {
+      id: `prod-photo-${Date.now()}`,
+      group: activeGroup,
+      url: '/Pictures/Front of School.jpeg',
+      title: 'Productivity Highlight',
+      caption: ''
+    };
     setFormData((prev) => ({
       ...prev,
-      productivityPhotos: [
-        ...(prev.productivityPhotos || []),
-        {
-          id: `prod-photo-${Date.now()}`,
-          url: '/Pictures/Front of School.jpeg',
-          title: 'Campus Highlight',
-          caption: 'National Productivity Award moment.'
-        }
-      ]
+      productivityPhotos: rebuildFromGroups(
+        prev.productivityPhotos,
+        activeGroup,
+        (list) => [...list, newCard]
+      )
     }));
   };
 
-  const handleMovePhoto = (idx, direction) => {
-    setFormData((prev) => {
-      const list = [...(prev.productivityPhotos || [])];
-      const targetIdx = idx + direction;
-      if (targetIdx < 0 || targetIdx >= list.length) return prev;
-      const [item] = list.splice(idx, 1);
-      list.splice(targetIdx, 0, item);
-      return { ...prev, productivityPhotos: list };
-    });
-  };
-
-  const handleUpdatePhotoField = (idx, field, value) => {
-    setFormData((prev) => {
-      const copy = [...(prev.productivityPhotos || [])];
-      copy[idx] = { ...copy[idx], [field]: value };
-      return { ...prev, productivityPhotos: copy };
-    });
-  };
-
-  const handleDeletePhoto = (idx) => {
+  const handleMovePhoto = (photoId, direction) => {
     setFormData((prev) => ({
       ...prev,
-      productivityPhotos: (prev.productivityPhotos || []).filter((_, i) => i !== idx)
+      productivityPhotos: rebuildFromGroups(prev.productivityPhotos, activeGroup, (list) => {
+        const copy = [...list];
+        const idx = copy.findIndex((p) => p.id === photoId);
+        const targetIdx = idx + direction;
+        if (idx < 0 || targetIdx < 0 || targetIdx >= copy.length) return copy;
+        const [item] = copy.splice(idx, 1);
+        copy.splice(targetIdx, 0, item);
+        return copy;
+      })
+    }));
+  };
+
+  const handleUpdatePhotoField = (photoId, field, value) => {
+    setFormData((prev) => {
+      const nextValue = field === 'group' ? normalizePhotoGroup(value) : value;
+      const updated = (prev.productivityPhotos || []).map((p) =>
+        p.id === photoId ? { ...p, [field]: nextValue } : p
+      );
+      if (field === 'group') {
+        return {
+          ...prev,
+          productivityPhotos: [
+            ...getPhotosByGroup(updated, 1),
+            ...getPhotosByGroup(updated, 2),
+            ...getPhotosByGroup(updated, 3)
+          ]
+        };
+      }
+      return { ...prev, productivityPhotos: updated };
+    });
+  };
+
+  const handleDeletePhoto = (photoId) => {
+    setFormData((prev) => ({
+      ...prev,
+      productivityPhotos: (prev.productivityPhotos || []).filter((p) => p.id !== photoId)
     }));
   };
 
@@ -183,12 +251,19 @@ export default function EditProductivityModal({
     e.preventDefault();
     setSaving(true);
     try {
+      const orderedPhotos = [
+        ...getPhotosByGroup(formData.productivityPhotos, 1),
+        ...getPhotosByGroup(formData.productivityPhotos, 2),
+        ...getPhotosByGroup(formData.productivityPhotos, 3)
+      ].map((p) => ({
+        ...p,
+        group: normalizePhotoGroup(p.group),
+        url: getDirectImageUrl(p.url || '')
+      }));
+
       const normalized = {
         ...formData,
-        productivityPhotos: (formData.productivityPhotos || []).map((p) => ({
-          ...p,
-          url: getDirectImageUrl(p.url || '')
-        }))
+        productivityPhotos: orderedPhotos
       };
       await onSaveSettings(normalized);
       onClose();
@@ -198,6 +273,8 @@ export default function EditProductivityModal({
   };
 
   const currentEmbed = getYouTubeEmbedUrl(formData.productivityVideoUrl);
+  const activeGroupMeta = PHOTO_GROUPS.find((g) => g.num === activeGroup) || PHOTO_GROUPS[1];
+  const activeGroupPhotos = getPhotosByGroup(formData.productivityPhotos, activeGroup);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -300,95 +377,165 @@ export default function EditProductivityModal({
             </div>
           </div>
 
-          {/* Section 2: Photo Gallery Manager (Upload & Manage) */}
+          {/* Section 2: 3 Sub-Topic Photo Galleries (Upload, Organize & Reorder) */}
           <div className="settings-section-card" style={{ marginTop: '16px' }}>
             <div className="card-header-with-add">
               <div>
                 <h4>
-                  <ImageIcon size={16} /> 2. Victory Celebration Photo Gallery
+                  <ImageIcon size={16} /> 2. Photo Galleries (3 Sub-Topics)
                 </h4>
                 <p className="card-header-sub">
-                  Upload photos of the award ceremony, trophy presentation, and school 5S initiatives
+                  Manage the 3 sub-topics, upload photos to any sub-topic, and use Up/Down arrows to set display order.
                 </p>
               </div>
+            </div>
 
-              <div className="card-header-btn-group" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Sub-Topic Group Selector Tabs */}
+            <div className="prod-group-tabs" role="tablist">
+              {PHOTO_GROUPS.map((g) => {
+                const count = getPhotosByGroup(formData.productivityPhotos, g.num).length;
+                const customTitle = formData[g.titleKey];
+                return (
+                  <button
+                    key={g.num}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeGroup === g.num}
+                    className={`prod-group-tab ${activeGroup === g.num ? 'active' : ''}`}
+                    onClick={() => setActiveGroup(g.num)}
+                  >
+                    <span className="prod-group-tab-title">
+                      {g.label}
+                      {customTitle ? `: ${customTitle.slice(0, 20)}${customTitle.length > 20 ? '…' : ''}` : ''}
+                    </span>
+                    <span className="prod-group-count-pill">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Sub-Topic Heading & Upload Controls */}
+            <div className="prod-group-editor-box">
+              <div className="fb-meta-grid">
+                <div className="meta-field">
+                  <label>{activeGroupMeta.label} Heading / Sub-Topic Title</label>
+                  <input
+                    type="text"
+                    value={formData[activeGroupMeta.titleKey] || ''}
+                    onChange={(e) => handleChange(activeGroupMeta.titleKey, e.target.value)}
+                    placeholder={`Enter ${activeGroupMeta.label} heading...`}
+                  />
+                </div>
+                <div className="meta-field">
+                  <label>{activeGroupMeta.label} Subtitle / Description</label>
+                  <input
+                    type="text"
+                    value={formData[activeGroupMeta.subtitleKey] || ''}
+                    onChange={(e) => handleChange(activeGroupMeta.subtitleKey, e.target.value)}
+                    placeholder="Short description under this sub-topic..."
+                  />
+                </div>
+              </div>
+
+              <div className="card-header-btn-group" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
                 <button
                   type="button"
                   className="btn-inline-add"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Upload image file from device"
+                  title="Upload one or more photos from device into this sub-topic"
                 >
                   <Upload size={14} />
-                  <span>Upload Photo</span>
+                  <span>Upload Photos to {activeGroupMeta.label}</span>
                 </button>
                 <button
                   type="button"
                   className="btn-inline-add"
                   style={{ background: '#f1f5f9', color: '#1e293b', border: '1px solid #cbd5e1' }}
                   onClick={handleAddBlankPhoto}
-                  title="Add photo card by URL or preset"
+                  title="Add photo card by URL or preset into this sub-topic"
                 >
                   <Plus size={14} />
-                  <span>Add Photo Card</span>
+                  <span>Add Photo Card (URL)</span>
                 </button>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
+                multiple
                 onChange={handlePhotoUpload}
                 style={{ display: 'none' }}
               />
             </div>
 
-            <div className="productivity-modal-photos-list">
-              {(!formData.productivityPhotos || formData.productivityPhotos.length === 0) ? (
+            <div className="productivity-modal-photos-list" style={{ marginTop: '14px' }}>
+              {activeGroupPhotos.length === 0 ? (
                 <div className="empty-photos-notice">
                   <CameraPlaceholder />
-                  <p>No custom photos added yet. Click <strong>Upload Photo</strong> or <strong>Add Photo Card</strong> above to add award ceremony and celebration photos!</p>
+                  <p>
+                    No photos in <strong>{activeGroupMeta.label}</strong> yet. Click{' '}
+                    <strong>Upload Photos to {activeGroupMeta.label}</strong> or{' '}
+                    <strong>Add Photo Card (URL)</strong> above to add photos!
+                  </p>
                 </div>
               ) : (
-                formData.productivityPhotos.map((photo, idx) => (
-                  <div key={photo.id || idx} className="repeater-row-card prod-photo-edit-card">
+                activeGroupPhotos.map((photo, idx) => (
+                  <div key={photo.id} className="repeater-row-card prod-photo-edit-card">
                     <div className="prod-thumb-and-upload">
+                      <span className="prod-photo-order-badge">#{idx + 1}</span>
                       <div className="prod-edit-thumb-wrap">
                         <img src={photo.url || '/Pictures/Front of School.jpeg'} alt={photo.title || 'Productivity Photo'} />
                       </div>
                       <button
                         type="button"
                         className="btn-replace-photo"
-                        onClick={() => itemFileInputRefs.current[idx]?.click()}
+                        onClick={() => itemFileInputRefs.current[photo.id]?.click()}
                         title="Upload replacement image for this photo"
                       >
                         <Upload size={12} />
                         <span>Change</span>
                       </button>
                       <input
-                        ref={(el) => (itemFileInputRefs.current[idx] = el)}
+                        ref={(el) => {
+                          if (el) itemFileInputRefs.current[photo.id] = el;
+                          else delete itemFileInputRefs.current[photo.id];
+                        }}
                         type="file"
                         accept="image/*"
                         style={{ display: 'none' }}
-                        onChange={(e) => handleReplacePhotoFile(idx, e)}
+                        onChange={(e) => handleReplacePhotoFile(photo.id, e)}
                       />
                     </div>
 
                     <div className="prod-edit-fields-wrap">
-                      <div className="meta-field">
-                        <label>Photo Title / Moment</label>
-                        <input
-                          type="text"
-                          value={photo.title || ''}
-                          onChange={(e) => handleUpdatePhotoField(idx, 'title', e.target.value)}
-                          placeholder="e.g. Award Ceremony at BMICH"
-                        />
+                      <div className="fb-meta-grid">
+                        <div className="meta-field">
+                          <label>Photo Title / Moment</label>
+                          <input
+                            type="text"
+                            value={photo.title || ''}
+                            onChange={(e) => handleUpdatePhotoField(photo.id, 'title', e.target.value)}
+                            placeholder="e.g. Award Ceremony at BMICH"
+                          />
+                        </div>
+                        <div className="meta-field">
+                          <label>Sub-Topic Group</label>
+                          <select
+                            value={normalizePhotoGroup(photo.group)}
+                            onChange={(e) => handleUpdatePhotoField(photo.id, 'group', e.target.value)}
+                          >
+                            <option value={1}>Sub-Topic 1</option>
+                            <option value={2}>Sub-Topic 2</option>
+                            <option value={3}>Sub-Topic 3</option>
+                          </select>
+                        </div>
                       </div>
                       <div className="meta-field" style={{ marginTop: '6px' }}>
                         <label>Photo Image URL / Path</label>
                         <input
                           type="text"
                           value={photo.url || ''}
-                          onChange={(e) => handleUpdatePhotoField(idx, 'url', e.target.value)}
+                          onChange={(e) => handleUpdatePhotoField(photo.id, 'url', e.target.value)}
                           placeholder="/Pictures/... or https://..."
                         />
                       </div>
@@ -397,7 +544,7 @@ export default function EditProductivityModal({
                         <input
                           type="text"
                           value={photo.caption || ''}
-                          onChange={(e) => handleUpdatePhotoField(idx, 'caption', e.target.value)}
+                          onChange={(e) => handleUpdatePhotoField(photo.id, 'caption', e.target.value)}
                           placeholder="e.g. Principal and teachers receiving the All-Island 2nd Place award."
                         />
                       </div>
@@ -408,8 +555,8 @@ export default function EditProductivityModal({
                         type="button"
                         className="btn-inline-move"
                         disabled={idx === 0}
-                        onClick={() => handleMovePhoto(idx, -1)}
-                        title="Move Up"
+                        onClick={() => handleMovePhoto(photo.id, -1)}
+                        title="Move Earlier (Left)"
                         style={{ opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? 'not-allowed' : 'pointer' }}
                       >
                         <ChevronUp size={14} />
@@ -417,12 +564,12 @@ export default function EditProductivityModal({
                       <button
                         type="button"
                         className="btn-inline-move"
-                        disabled={idx === (formData.productivityPhotos || []).length - 1}
-                        onClick={() => handleMovePhoto(idx, 1)}
-                        title="Move Down"
+                        disabled={idx === activeGroupPhotos.length - 1}
+                        onClick={() => handleMovePhoto(photo.id, 1)}
+                        title="Move Later (Right)"
                         style={{
-                          opacity: idx === (formData.productivityPhotos || []).length - 1 ? 0.35 : 1,
-                          cursor: idx === (formData.productivityPhotos || []).length - 1 ? 'not-allowed' : 'pointer'
+                          opacity: idx === activeGroupPhotos.length - 1 ? 0.35 : 1,
+                          cursor: idx === activeGroupPhotos.length - 1 ? 'not-allowed' : 'pointer'
                         }}
                       >
                         <ChevronDown size={14} />
@@ -430,7 +577,7 @@ export default function EditProductivityModal({
                       <button
                         type="button"
                         className="btn-inline-del"
-                        onClick={() => handleDeletePhoto(idx)}
+                        onClick={() => handleDeletePhoto(photo.id)}
                         title="Delete this photo"
                       >
                         <Trash2 size={15} />

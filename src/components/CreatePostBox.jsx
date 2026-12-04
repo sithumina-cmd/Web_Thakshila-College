@@ -7,7 +7,6 @@ import {
   Clock,
   X,
   Upload,
-  Sparkles,
   Pin,
   CheckCircle2,
   Link2,
@@ -98,7 +97,7 @@ export function QuickPostTrigger({
               className="channel-chip cultural"
               onClick={() => onOpenModal('Cultural')}
             >
-              <Sparkles size={13} />
+              <Feather size={13} />
               <span>Cultural & Aesthetic</span>
             </button>
             <button

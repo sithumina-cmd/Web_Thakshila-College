@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Save,
   X,
-  Info,
+  Landmark,
   Target,
   UserCheck,
   History,
@@ -12,7 +12,6 @@ import {
   Plus,
   Trash2,
   Image as ImageIcon,
-  Sparkles,
   Flag,
   Music,
   BookOpen,
@@ -85,12 +84,12 @@ function ImageFieldControl({ label, value, onChange, presets = [] }) {
 }
 
 const SECTION_TABS = [
-  { id: 'intro', num: '1', label: 'Introduction', icon: Info },
-  { id: 'vision', num: '2', label: 'Vision & Mission', icon: Target },
-  { id: 'principal', num: '3', label: "Principal's Msg", icon: UserCheck },
-  { id: 'history', num: '4', label: 'History', icon: History },
-  { id: 'identity', num: '5', label: 'School Identity', icon: Shield },
-  { id: 'achievements', num: '6', label: 'Achievements', icon: Trophy }
+  { id: 'vision', num: '1', label: 'Vision & Mission', icon: Target },
+  { id: 'principal', num: '2', label: "Principal's Msg", icon: UserCheck },
+  { id: 'history', num: '3', label: 'History', icon: History },
+  { id: 'identity', num: '4', label: 'School Identity', icon: Shield },
+  { id: 'achievements', num: '5', label: 'Achievements', icon: Trophy },
+  { id: 'profile', num: '6', label: 'School Profile', icon: Landmark }
 ];
 
 export default function EditAboutModal({
@@ -98,19 +97,20 @@ export default function EditAboutModal({
   onClose,
   settings,
   onSaveSettings,
-  initialSection = 'intro'
+  initialSection = 'vision'
 }) {
-  const [activeTab, setActiveTab] = useState(initialSection);
+  const safeInitial = initialSection === 'intro' ? 'vision' : initialSection || 'vision';
+  const [activeTab, setActiveTab] = useState(safeInitial);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({});
   const prevOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpen && !prevOpenRef.current) {
-      setActiveTab(initialSection || 'intro');
+      setActiveTab(initialSection === 'intro' ? 'vision' : initialSection || 'vision');
       const merged = { ...DEFAULT_SCHOOL_CONFIG, ...(settings || {}) };
       setFormData({
-        // 1. Intro
+        // 6. School Profile & Governance
         foundedYear: merged.foundedYear,
         schoolType: merged.schoolType || '1AB',
         schoolDevelopmentAccount: merged.schoolDevelopmentAccount || '026100150031366',
@@ -120,16 +120,8 @@ export default function EditAboutModal({
         educationDivision: merged.educationDivision || 'Gampaha',
         educationZone: merged.educationZone || 'Gampaha',
         locationDetails: merged.locationDetails,
-        introTitle: merged.introTitle,
-        introLead: merged.introLead,
-        introBody: merged.introBody,
-        aboutIntroImage: merged.aboutIntroImage,
-        aboutIntroImageCaption: merged.aboutIntroImageCaption,
-        academicSections: Array.isArray(merged.academicSections)
-          ? merged.academicSections.map((s) => ({ ...s }))
-          : DEFAULT_SCHOOL_CONFIG.academicSections,
 
-        // 2. Vision & Mission
+        // 1. Vision & Mission
         vision: merged.vision,
         mission: merged.mission,
 
@@ -180,6 +172,7 @@ export default function EditAboutModal({
         flagColorsTitle: merged.flagColorsTitle,
         flagColorsMeaning: merged.flagColorsMeaning,
         anthemTitle: merged.anthemTitle,
+        anthemAudio: merged.anthemAudio || DEFAULT_SCHOOL_CONFIG.anthemAudio,
         anthemLyrics: merged.anthemLyrics,
 
         // 6. Achievements & Houses
@@ -207,9 +200,9 @@ export default function EditAboutModal({
 
   useEffect(() => {
     if (isOpen && initialSection) {
-      setActiveTab(initialSection);
+      setActiveTab(initialSection === 'intro' ? 'vision' : initialSection);
     }
-  }, [initialSection]);
+  }, [initialSection, isOpen]);
 
   if (!isOpen) return null;
 
@@ -258,7 +251,7 @@ export default function EditAboutModal({
       >
         <div className="fb-modal-header">
           <div className="modal-title-with-icon">
-            <Sparkles size={20} className="sparkle-gold" />
+            <BookOpen size={20} className="sparkle-gold" />
             <h3>Edit About Page Content & Images</h3>
           </div>
           <button
@@ -292,12 +285,12 @@ export default function EditAboutModal({
         </div>
 
         <form onSubmit={handleSubmit} className="fb-modal-form about-editor-form">
-          {/* TAB 1: INTRODUCTION */}
-          {activeTab === 'intro' && (
+          {/* TAB 6: SCHOOL PROFILE & GOVERNANCE */}
+          {activeTab === 'profile' && (
             <div className="about-editor-panel">
               <div className="settings-section-card">
                 <h4>
-                  <Info size={16} /> 1. School Introduction & Location
+                  <Landmark size={16} /> 6. School Profile &amp; Governance Boundaries
                 </h4>
                 <div className="fb-meta-grid">
                   <div className="meta-field">
@@ -306,11 +299,11 @@ export default function EditAboutModal({
                       type="text"
                       value={formData.foundedYear || ''}
                       onChange={(e) => updateField('foundedYear', e.target.value)}
-                      placeholder="1938"
+                      placeholder="1992"
                     />
                   </div>
                   <div className="meta-field">
-                    <label>Location / Address</label>
+                    <label>Location / Address (Banner)</label>
                     <input
                       type="text"
                       value={formData.locationDetails || ''}
@@ -323,7 +316,7 @@ export default function EditAboutModal({
                 {/* Official School Specifications & Administrative Divisions */}
                 <div style={{ marginTop: '14px', padding: '12px', background: 'var(--slate-50, #f8fafc)', borderRadius: '10px', border: '1px solid var(--slate-200, #e2e8f0)' }}>
                   <h5 style={{ margin: '0 0 10px 0', fontSize: '0.86rem', color: 'var(--maroon-900, #7f1d1d)', fontWeight: 700 }}>
-                    Official School Details & Administrative Boundaries
+                    Official School Details &amp; Administrative Boundaries
                   </h5>
                   <div className="fb-meta-grid">
                     <div className="meta-field">
@@ -398,101 +391,6 @@ export default function EditAboutModal({
                     />
                   </div>
                 </div>
-                <div className="meta-field" style={{ marginTop: '10px' }}>
-                  <label>Introduction Headline</label>
-                  <input
-                    type="text"
-                    value={formData.introTitle || ''}
-                    onChange={(e) => updateField('introTitle', e.target.value)}
-                  />
-                </div>
-                <div className="meta-field" style={{ marginTop: '10px' }}>
-                  <label>Lead Highlight Statement</label>
-                  <textarea
-                    rows={2}
-                    value={formData.introLead || ''}
-                    onChange={(e) => updateField('introLead', e.target.value)}
-                  />
-                </div>
-                <div className="meta-field" style={{ marginTop: '10px' }}>
-                  <label>Overview Description</label>
-                  <textarea
-                    rows={3}
-                    value={formData.introBody || ''}
-                    onChange={(e) => updateField('introBody', e.target.value)}
-                  />
-                </div>
-                <div style={{ marginTop: '12px' }}>
-                  <ImageFieldControl
-                    label="Introduction Campus Photo"
-                    value={formData.aboutIntroImage}
-                    onChange={(val) => updateField('aboutIntroImage', val)}
-                    presets={[
-                      { label: 'Front Entrance', path: '/Pictures/Front of School.jpeg' },
-                      { label: 'School Flag', path: '/Pictures/School Flag.jpeg' }
-                    ]}
-                  />
-                </div>
-                <div className="meta-field" style={{ marginTop: '8px' }}>
-                  <label>Photo Caption</label>
-                  <input
-                    type="text"
-                    value={formData.aboutIntroImageCaption || ''}
-                    onChange={(e) => updateField('aboutIntroImageCaption', e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* Academic Sections */}
-              <div className="settings-section-card">
-                <div className="card-header-with-add">
-                  <h4>
-                    <BookOpen size={16} /> Academic Sections & Faculties
-                  </h4>
-                  <button
-                    type="button"
-                    className="btn-inline-add"
-                    onClick={() =>
-                      addArrayItem('academicSections', {
-                        title: 'New Academic Section',
-                        desc: 'Section curriculum description...'
-                      })
-                    }
-                  >
-                    <Plus size={14} /> Add Section
-                  </button>
-                </div>
-                {(formData.academicSections || []).map((sec, idx) => (
-                  <div key={idx} className="repeater-row-card">
-                    <div className="repeater-row-head">
-                      <strong>Section #{idx + 1}</strong>
-                      <button
-                        type="button"
-                        className="btn-inline-del"
-                        onClick={() => removeArrayItem('academicSections', idx)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={sec.title}
-                      onChange={(e) =>
-                        updateArrayItem('academicSections', idx, 'title', e.target.value)
-                      }
-                      placeholder="Section Title"
-                    />
-                    <textarea
-                      rows={2}
-                      value={sec.desc}
-                      onChange={(e) =>
-                        updateArrayItem('academicSections', idx, 'desc', e.target.value)
-                      }
-                      placeholder="Description"
-                      style={{ marginTop: '6px' }}
-                    />
-                  </div>
-                ))}
               </div>
             </div>
           )}
@@ -939,6 +837,15 @@ export default function EditAboutModal({
                     type="text"
                     value={formData.anthemTitle || ''}
                     onChange={(e) => updateField('anthemTitle', e.target.value)}
+                  />
+                </div>
+                <div className="meta-field" style={{ marginTop: '8px' }}>
+                  <label>College Song Audio Path / URL (.mp3)</label>
+                  <input
+                    type="text"
+                    value={formData.anthemAudio || ''}
+                    onChange={(e) => updateField('anthemAudio', e.target.value)}
+                    placeholder="/Audio/thakshila-pasal-geeya.mp3"
                   />
                 </div>
                 <div className="meta-field" style={{ marginTop: '8px' }}>

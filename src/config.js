@@ -75,21 +75,30 @@ export const DEFAULT_SCHOOL_CONFIG = {
   productivityVideoUrl: 'https://youtu.be/r1cWbnvVHao?si=qMkAmTCHn8aDzW_H',
   productivityDesc:
     'Gampaha Thakshila College proudly achieved All-Island 2nd Place in the Advanced Level Schools category at the prestigious National Productivity Awards Competition organized by the National Productivity Secretariat. This distinguished honour celebrates our vibrant 5S productivity culture, sustainable eco-friendly campus environment, cutting-edge facilities, and disciplined student community.',
+  productivityGroup1Title: '5S & Productivity Initiatives',
+  productivityGroup1Subtitle: '5S culture, quality circles, and sustainable campus activities across the school',
+  productivityGroup2Title: 'Productivity Victory Photo Gallery',
+  productivityGroup2Subtitle: 'Memorable moments of the award ceremony, trophy presentation, and green campus initiatives',
+  productivityGroup3Title: 'Campus Culture & Team Distinction',
+  productivityGroup3Subtitle: 'Dedicated teamwork of staff, students, and community in achieving national distinction',
   productivityPhotos: [
     {
       id: 'prod-photo-1',
+      group: 2,
       url: '/Pictures/Front of School.jpeg',
       title: 'Exemplary 5S Green Campus',
       caption: 'Main entrance and modern academic premises maintained with pristine cleanliness and order.'
     },
     {
       id: 'prod-photo-2',
+      group: 2,
       url: '/Pictures/Productivity Logo.png',
       title: 'National Productivity Emblem',
       caption: 'The proud symbol of All-Island distinction, productivity excellence, and continuous improvement.'
     },
     {
       id: 'prod-photo-3',
+      group: 2,
       url: '/Pictures/School Flag.jpeg',
       title: 'Honor, Pride & Valour',
       caption: 'Thakshila College colors fluttering high in national collegiate distinction.'
@@ -306,6 +315,7 @@ export const DEFAULT_SCHOOL_CONFIG = {
   flagColorsMeaning:
     'Deep Maroon signifies courage, unwavering determination, resilience, and nobility of heart. Radiant Gold symbolizes pure wisdom, enlightenment, intellectual brilliance, and spiritual purity.',
   anthemTitle: 'The Thakshila College Anthem — විද්‍යාලයීය ගීතය',
+  anthemAudio: '/Audio/thakshila-pasal-geeya.mp3',
   anthemLyrics:
     'ගුණ නැණ මිණි මුතු ප්‍රභා විදාරන\nසිසු කැළ හද තුළ යහ ගුණ රඳවන\nලොව සෙත සලසන ගුණ රුවනාකර\nපහනකි ඔබ ලක් දෙරණ සදාලන\nතක්ෂිලා විදුහල් මෑණි........\nනමදිමු ඔබෙ පා කමල සදා......\n\nසිත් සත ලබනට ඔබ සෙවනෙහි හිඳ\nබුද්ධි ප්‍රදීපය මහිමය හුරු කළ\nකටු කොහොලින් පිරි දිවි මඟ සරසන\nපලසකි ශක්තිය ඔබ දුන් නිරතුරු\nතක්ෂිලා විදුහල් මෑණි........\nනමදිමු ඔබෙ පා කමල සදා......\n\nසුපිපුණු සියපත සිත් සිම්දාරක\nසුවඳින සිසු කැළ දිගු මන රන්ජිත\nසිසිලක සෙවනක් සදන සදාකල\nදසබල ලැබ දෙන දිරිය මෑණියනි\nතක්ෂිලා විදුහල් මෑණි........\nනමදිමු ඔබෙ පා කමල සදා......\n\nගුණ නැණ මිණි මුතු ප්‍රභා විදාරන\nසිසු කැළ හද තුළ යහ ගුණ රඳවන\nලොව සෙත සලසන ගුණ රුවනාකර\nපහනකි ඔබ ලක් දෙරණ සදාලන\nතක්ෂිලා විදුහල් මෑණි........\nනමදිමු ඔබෙ පා කමල සදා......',
 

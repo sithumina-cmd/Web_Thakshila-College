@@ -4,7 +4,6 @@ import {
   Search,
   PlusCircle,
   Filter,
-  Sparkles,
   PenTool
 } from 'lucide-react';
 import SchoolCrest from '../components/SchoolCrest';
@@ -58,7 +57,7 @@ export default function News({
             <SchoolCrest size={70} src={settings.schoolLogo || '/Pictures/School Logo.png'} />
             <div>
               <span className="subpage-eyebrow">
-                <Sparkles size={14} /> OFFICIAL SCHOOL NEWSFEED
+                <Newspaper size={14} /> OFFICIAL SCHOOL NEWSFEED
               </span>
               <h1>Thakshila College News</h1>
               <p className="subpage-si-title">

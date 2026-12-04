@@ -1,35 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Target,
   Compass,
   BookOpen,
-  Users,
   Shield,
   MapPin,
-  Phone,
-  Mail,
   Edit,
-  Sparkles,
-  Calendar,
   Flag,
   Music,
+  Volume2,
+  VolumeX,
+  Play,
+  Pause,
   Trophy,
   Quote,
-  History,
   GraduationCap,
-  CheckCircle2,
   UserCheck,
   Award,
-  Clock,
-  ChevronRight,
   Landmark,
   CreditCard,
   Building2,
   Maximize2,
-  Leaf,
-  Microscope,
-  Cpu,
-  Globe,
   Circle
 } from 'lucide-react';
 import SchoolCrest from '../components/SchoolCrest';
@@ -48,11 +39,6 @@ export default function About({
   // Merge live settings with defaults so all 6 sections always have rich values
   const s = { ...DEFAULT_SCHOOL_CONFIG, ...(settings || {}) };
 
-  const academicSections =
-    Array.isArray(s.academicSections) && s.academicSections.length > 0
-      ? s.academicSections
-      : DEFAULT_SCHOOL_CONFIG.academicSections;
-
   const pastPrincipals = Array.isArray(principals)
     ? principals
     : Array.isArray(s.pastPrincipals)
@@ -66,9 +52,46 @@ export default function About({
       ? s.notableAccomplishments
       : DEFAULT_SCHOOL_CONFIG.notableAccomplishments;
 
-  // Modals State
+  // Modals & Anthem Audio Player State
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
-  const [aboutModalInitialTab, setAboutModalInitialTab] = useState('intro');
+  const [aboutModalInitialTab, setAboutModalInitialTab] = useState('vision');
+  const [anthemPlaying, setAnthemPlaying] = useState(false);
+  const [anthemMuted, setAnthemMuted] = useState(false);
+  const [anthemCurrentTime, setAnthemCurrentTime] = useState(0);
+  const [anthemDuration, setAnthemDuration] = useState(0);
+  const anthemAudioRef = useRef(null);
+
+  const formatAudioTime = (sec) => {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const mins = Math.floor(sec / 60);
+    const secs = Math.floor(sec % 60);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  };
+
+  const handleToggleAnthemPlay = () => {
+    const audio = anthemAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
+
+  const handleToggleAnthemMute = () => {
+    const audio = anthemAudioRef.current;
+    if (!audio) return;
+    audio.muted = !audio.muted;
+    setAnthemMuted(audio.muted);
+  };
+
+  const handleAnthemSeek = (e) => {
+    const audio = anthemAudioRef.current;
+    const nextTime = Number(e.target.value);
+    if (!audio || !Number.isFinite(nextTime)) return;
+    audio.currentTime = nextTime;
+    setAnthemCurrentTime(nextTime);
+  };
 
   // Past Principals sorted chronologically (1992 – 2024)
   const sortedPrincipals = [...pastPrincipals].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -154,7 +177,7 @@ export default function About({
             <div className="subpage-admin-btn-box">
               <button
                 type="button"
-                onClick={() => openSectionEditor('intro')}
+                onClick={() => openSectionEditor('vision')}
                 className="btn-banner-post"
               >
                 <Edit size={16} />
@@ -168,198 +191,35 @@ export default function About({
       {/* Quick Section Navigation Strip */}
       <nav className="about-quick-nav-bar" aria-label="About Page Sections">
         <div className="container about-quick-nav-inner">
-          <button type="button" onClick={() => scrollToSection('sec-intro')}>
-            1. Introduction
-          </button>
           <button type="button" onClick={() => scrollToSection('sec-vision')}>
-            2. Vision & Mission
+            1. Vision &amp; Mission
           </button>
           <button type="button" onClick={() => scrollToSection('sec-principal')}>
-            3. Principal's Message
+            2. Principal's Message
           </button>
           <button type="button" onClick={() => scrollToSection('sec-history')}>
-            4. History &amp; Present
+            3. History &amp; Present
           </button>
           <button type="button" onClick={() => scrollToSection('sec-identity')}>
-            5. School Identity
+            4. School Identity
           </button>
           <button type="button" onClick={() => scrollToSection('sec-achievements')}>
-            6. Achievements
+            5. Achievements
+          </button>
+          <button type="button" onClick={() => scrollToSection('sec-profile')}>
+            6. School Profile
           </button>
         </div>
       </nav>
 
       <div className="container about-content-wrapper">
         {/* ============================================================
-            1. INTRODUCTION
-           ============================================================ */}
-        <section id="sec-intro" className="about-structured-section">
-          <div className="about-section-top-bar">
-            <div className="section-title-cluster">
-              <span className="section-number-pill">01</span>
-              <div>
-                <span className="section-eyebrow">COLLEGE OVERVIEW</span>
-                <h2>Introduction</h2>
-              </div>
-            </div>
-            {renderEditSectionBtn('intro', 'Edit Introduction')}
-          </div>
-
-          <div className="about-overview-card">
-            <div className="about-overview-text">
-              <div className="intro-fact-chips">
-                <span className="intro-fact-chip">
-                  <Calendar size={14} /> Founded: <strong>{s.foundedYear || '1938'}</strong>
-                </span>
-                <span className="intro-fact-chip">
-                  <GraduationCap size={14} /> School Type: <strong>{s.schoolType || '1AB'}</strong>
-                </span>
-                <span className="intro-fact-chip">
-                  <Maximize2 size={14} /> Land: <strong>{s.landArea || '1 acre, 26.65 perches'}</strong>
-                </span>
-                <span className="intro-fact-chip">
-                  <MapPin size={14} /> {s.locationDetails || s.address || 'Gampaha, Sri Lanka'}
-                </span>
-                <span className="intro-fact-chip">
-                  <Users size={14} /> {s.stat1Number || '2,000+'} Students
-                </span>
-              </div>
-
-              <h3>{s.introTitle}</h3>
-              <p className="lead-quote-box">{s.introLead}</p>
-              <p className="intro-body-para">{s.introBody}</p>
-            </div>
-
-            <div className="about-overview-image">
-              <img
-                src={s.aboutIntroImage || '/Pictures/Front of School.jpeg'}
-                alt={s.aboutIntroImageCaption || 'Thakshila College Gampaha'}
-              />
-              <span className="overview-img-caption">
-                {s.aboutIntroImageCaption || 'Thakshila College Gampaha Main Entrance'}
-              </span>
-            </div>
-          </div>
-
-          {/* Academic Sections & Faculties integrated into Overview */}
-          <div className="about-subsection-box">
-            <h3 className="subsection-heading">
-              <BookOpen size={18} /> Academic Sections & Study Streams
-            </h3>
-            <div className="academic-grid">
-              {academicSections.map((sec, i) => (
-                <div key={i} className="academic-card">
-                  <GraduationCap size={22} className="academic-card-icon" />
-                  <h4>{sec.title}</h4>
-                  <p>{sec.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Institutional Specifications & Administrative Profile */}
-          <div className="about-subsection-box institutional-specs-box">
-            <div className="institutional-specs-header">
-              <div className="specs-header-icon">
-                <Landmark size={22} />
-              </div>
-              <div>
-                <span className="subsection-eyebrow">OFFICIAL INSTITUTIONAL &amp; ADMINISTRATIVE PROFILE</span>
-                <h3 className="subsection-heading">School Details &amp; Governance Boundaries</h3>
-                <p className="subsection-subtext">
-                  Official Ministry of Education classification, administrative boundaries, land records, and development accounts.
-                </p>
-              </div>
-            </div>
-
-            <div className="institutional-specs-grid">
-              <div className="spec-card">
-                <div className="spec-icon-box type">
-                  <GraduationCap size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Type of School</span>
-                  <strong className="spec-value">{s.schoolType || '1AB'}</strong>
-                  <span className="spec-note">Senior Secondary Collegiate School</span>
-                </div>
-              </div>
-
-              <div className="spec-card account-spec-card">
-                <div className="spec-icon-box account">
-                  <CreditCard size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">School Development Account Number</span>
-                  <strong className="spec-value account-number">{s.schoolDevelopmentAccount || '026100150031366'}</strong>
-                  <span className="spec-note">Official School Development Committee (SDC) Account</span>
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div className="spec-icon-box land">
-                  <Maximize2 size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Land Area</span>
-                  <strong className="spec-value">{s.landArea || '1 acre, 26.65 perches'}</strong>
-                  <span className="spec-note">Official Campus &amp; Grounds</span>
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div className="spec-icon-box zone">
-                  <Compass size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Education Zone</span>
-                  <strong className="spec-value">{s.educationZone || 'Gampaha'}</strong>
-                  <span className="spec-note">Western Provincial Department of Education</span>
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div className="spec-icon-box division">
-                  <BookOpen size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Education Division</span>
-                  <strong className="spec-value">{s.educationDivision || 'Gampaha'}</strong>
-                  <span className="spec-note">Zonal Education Office</span>
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div className="spec-icon-box secretariat">
-                  <Building2 size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Divisional Secretariat Office</span>
-                  <strong className="spec-value">{s.divisionalSecretariat || 'Gampaha'}</strong>
-                  <span className="spec-note">Public Administration &amp; Divisional Secretariat</span>
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div className="spec-icon-box gn">
-                  <MapPin size={20} />
-                </div>
-                <div className="spec-content">
-                  <span className="spec-label">Grama Niladhari Division</span>
-                  <strong className="spec-value">{s.gramaNiladhariDivision || 'Bandiyamulla'}</strong>
-                  <span className="spec-note">Local Grama Niladhari Administrative Area</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ============================================================
-            2. VISION & MISSION
+            1. VISION & MISSION
            ============================================================ */}
         <section id="sec-vision" className="about-structured-section">
           <div className="about-section-top-bar">
             <div className="section-title-cluster">
-              <span className="section-number-pill">02</span>
+              <span className="section-number-pill">01</span>
               <div>
                 <span className="section-eyebrow">GUIDING PURPOSE & DIRECTION</span>
                 <h2>Vision & Mission</h2>
@@ -388,12 +248,12 @@ export default function About({
         </section>
 
         {/* ============================================================
-            3. PRINCIPAL'S MESSAGE
+            2. PRINCIPAL'S MESSAGE
            ============================================================ */}
         <section id="sec-principal" className="about-structured-section">
           <div className="about-section-top-bar">
             <div className="section-title-cluster">
-              <span className="section-number-pill">03</span>
+              <span className="section-number-pill">02</span>
               <div>
                 <span className="section-eyebrow">LEADERSHIP GREETING</span>
                 <h2>Principal's Message</h2>
@@ -437,12 +297,12 @@ export default function About({
         </section>
 
         {/* ============================================================
-            4. OUR HISTORY AND PRESENT (අපගේ ඉතිහාසය සහ වර්තමානය)
+            3. OUR HISTORY AND PRESENT (අපගේ ඉතිහාසය සහ වර්තමානය)
            ============================================================ */}
         <section id="sec-history" className="about-structured-section history-present-section">
           <div className="about-section-top-bar">
             <div className="section-title-cluster">
-              <span className="section-number-pill">04</span>
+              <span className="section-number-pill">03</span>
               <div>
                 <span className="section-eyebrow">FOUNDING HERITAGE, EVOLUTION &amp; PRESENT EXCELLENCE</span>
                 <h2>Our History and Present</h2>
@@ -637,12 +497,12 @@ export default function About({
         </section>
 
         {/* ============================================================
-            5. SCHOOL IDENTITY (EMBLEM, MOTTO, FLAG & COLORS, ANTHEM)
+            4. SCHOOL IDENTITY (EMBLEM, MOTTO, FLAG & COLORS, ANTHEM)
            ============================================================ */}
         <section id="sec-identity" className="about-structured-section">
           <div className="about-section-top-bar">
             <div className="section-title-cluster">
-              <span className="section-number-pill">05</span>
+              <span className="section-number-pill">04</span>
               <div>
                 <span className="section-eyebrow">EMBLEM, MOTTO, FLAG & ANTHEM</span>
                 <h2>School Identity</h2>
@@ -661,13 +521,13 @@ export default function About({
                 loading="lazy"
               />
               <div className="home-flag-image-badge">
-                <Sparkles size={14} />
+                <Shield size={14} />
                 <span>COLLEGE ENSIGN • MAROON &amp; GOLD</span>
               </div>
             </div>
             <div className="home-flag-content-box">
               <span className="section-eyebrow">
-                <Sparkles size={13} /> OFFICIAL EMBLEM &amp; HERITAGE
+                <Shield size={13} /> OFFICIAL EMBLEM &amp; HERITAGE
               </span>
               <h2 className="home-flag-title">
                 {s.flagTitle || 'The College Flag — Symbol of Pride & Valour'}
@@ -705,7 +565,7 @@ export default function About({
               </div>
               <p>{s.mottoMeaning}</p>
               <div className="motto-pill-footer">
-                <Sparkles size={14} />
+                <Award size={14} />
                 <span>Atta Deepa Viharatha — Be a Lamp Unto the World</span>
               </div>
             </div>
@@ -721,6 +581,62 @@ export default function About({
                 <span className="identity-mini-tag">OFFICIAL COLLEGE SONG</span>
                 <h3>{s.anthemTitle}</h3>
               </div>
+            </div>
+            <div
+              className="anthem-audio-player-box"
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <div className="anthem-audio-label">
+                <Music size={16} />
+                <span>Listen to Official College Song</span>
+              </div>
+              <div className="anthem-custom-controls">
+                <button
+                  type="button"
+                  className="anthem-play-btn"
+                  onClick={handleToggleAnthemPlay}
+                  aria-label={anthemPlaying ? 'Pause College Song' : 'Play College Song'}
+                  title={anthemPlaying ? 'Pause' : 'Play'}
+                >
+                  {anthemPlaying ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+                <span className="anthem-time-text">
+                  {formatAudioTime(anthemCurrentTime)} / {formatAudioTime(anthemDuration)}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={anthemDuration || 0}
+                  step="0.1"
+                  value={anthemCurrentTime}
+                  onChange={handleAnthemSeek}
+                  className="anthem-seek-slider"
+                  aria-label="Seek College Song"
+                />
+                <button
+                  type="button"
+                  className="anthem-mute-btn"
+                  onClick={handleToggleAnthemMute}
+                  aria-label={anthemMuted ? 'Unmute College Song' : 'Mute College Song'}
+                  title={anthemMuted ? 'Unmute' : 'Mute'}
+                >
+                  {anthemMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                </button>
+              </div>
+              <audio
+                ref={anthemAudioRef}
+                preload="metadata"
+                controlsList="nodownload noplaybackrate"
+                src={s.anthemAudio || '/Audio/thakshila-pasal-geeya.mp3'}
+                onLoadedMetadata={(e) => setAnthemDuration(e.currentTarget.duration || 0)}
+                onTimeUpdate={(e) => setAnthemCurrentTime(e.currentTarget.currentTime || 0)}
+                onPlay={() => setAnthemPlaying(true)}
+                onPause={() => setAnthemPlaying(false)}
+                onEnded={() => {
+                  setAnthemPlaying(false);
+                  setAnthemCurrentTime(0);
+                }}
+              />
             </div>
             <div className="anthem-lyrics-box">
               {(s.anthemLyrics || '').split('\n\n').map((stanza, idx) => (
@@ -738,12 +654,12 @@ export default function About({
         </section>
 
         {/* ============================================================
-            6. ACHIEVEMENTS (O/L, A/L, ALL-ISLAND SPORTS, HOUSES)
+            5. ACHIEVEMENTS (O/L, A/L, ALL-ISLAND SPORTS, HOUSES)
            ============================================================ */}
         <section id="sec-achievements" className="about-structured-section">
           <div className="about-section-top-bar">
             <div className="section-title-cluster">
-              <span className="section-number-pill">06</span>
+              <span className="section-number-pill">05</span>
               <div>
                 <span className="section-eyebrow">NATIONAL PRODUCTIVITY & HONORS</span>
                 <h2>Achievements</h2>
@@ -776,6 +692,116 @@ export default function About({
                   <p>{item.desc}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            6. SCHOOL PROFILE & GOVERNANCE BOUNDARIES
+           ============================================================ */}
+        <section id="sec-profile" className="about-structured-section">
+          <div className="about-section-top-bar">
+            <div className="section-title-cluster">
+              <span className="section-number-pill">06</span>
+              <div>
+                <span className="section-eyebrow">OFFICIAL INSTITUTIONAL &amp; ADMINISTRATIVE PROFILE</span>
+                <h2>School Profile &amp; Governance</h2>
+              </div>
+            </div>
+            {renderEditSectionBtn('profile', 'Edit School Profile')}
+          </div>
+
+          <div className="about-subsection-box institutional-specs-box" style={{ marginTop: 0 }}>
+            <div className="institutional-specs-header">
+              <div className="specs-header-icon">
+                <Landmark size={22} />
+              </div>
+              <div>
+                <span className="subsection-eyebrow">MINISTRY OF EDUCATION &amp; ADMINISTRATIVE RECORDS</span>
+                <h3 className="subsection-heading">School Details &amp; Governance Boundaries</h3>
+                <p className="subsection-subtext">
+                  Official classification, administrative boundaries, land records, and School Development Committee (SDC) accounts.
+                </p>
+              </div>
+            </div>
+
+            <div className="institutional-specs-grid">
+              <div className="spec-card">
+                <div className="spec-icon-box type">
+                  <GraduationCap size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Type of School</span>
+                  <strong className="spec-value">{s.schoolType || '1AB'}</strong>
+                  <span className="spec-note">Senior Secondary Collegiate School</span>
+                </div>
+              </div>
+
+              <div className="spec-card account-spec-card">
+                <div className="spec-icon-box account">
+                  <CreditCard size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">School Development Account Number</span>
+                  <strong className="spec-value account-number">{s.schoolDevelopmentAccount || '026100150031366'}</strong>
+                  <span className="spec-note">Official School Development Committee (SDC) Account</span>
+                </div>
+              </div>
+
+              <div className="spec-card">
+                <div className="spec-icon-box land">
+                  <Maximize2 size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Land Area</span>
+                  <strong className="spec-value">{s.landArea || '1 acre, 26.65 perches'}</strong>
+                  <span className="spec-note">Official Campus &amp; Grounds</span>
+                </div>
+              </div>
+
+              <div className="spec-card">
+                <div className="spec-icon-box zone">
+                  <Compass size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Education Zone</span>
+                  <strong className="spec-value">{s.educationZone || 'Gampaha'}</strong>
+                  <span className="spec-note">Western Provincial Department of Education</span>
+                </div>
+              </div>
+
+              <div className="spec-card">
+                <div className="spec-icon-box division">
+                  <BookOpen size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Education Division</span>
+                  <strong className="spec-value">{s.educationDivision || 'Gampaha'}</strong>
+                  <span className="spec-note">Zonal Education Office</span>
+                </div>
+              </div>
+
+              <div className="spec-card">
+                <div className="spec-icon-box secretariat">
+                  <Building2 size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Divisional Secretariat Office</span>
+                  <strong className="spec-value">{s.divisionalSecretariat || 'Gampaha'}</strong>
+                  <span className="spec-note">Public Administration &amp; Divisional Secretariat</span>
+                </div>
+              </div>
+
+              <div className="spec-card">
+                <div className="spec-icon-box gn">
+                  <MapPin size={20} />
+                </div>
+                <div className="spec-content">
+                  <span className="spec-label">Grama Niladhari Division</span>
+                  <strong className="spec-value">{s.gramaNiladhariDivision || 'Bandiyamulla'}</strong>
+                  <span className="spec-note">Local Grama Niladhari Administrative Area</span>
+                </div>
+              </div>
             </div>
           </div>
         </section>

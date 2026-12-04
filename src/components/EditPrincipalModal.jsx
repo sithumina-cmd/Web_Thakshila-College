@@ -7,7 +7,6 @@ import {
   X,
   Upload,
   Link2,
-  Sparkles,
   Save,
   CheckCircle2,
   User
@@ -263,7 +262,7 @@ export default function EditPrincipalModal({
           {/* Key Contribution / Biography */}
           <div className="form-group-card">
             <label>
-              <Sparkles size={15} />
+              <Award size={15} />
               <span>Key Achievements & Institutional Contributions</span>
             </label>
             <textarea

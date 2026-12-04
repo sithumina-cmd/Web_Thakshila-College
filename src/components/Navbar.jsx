@@ -15,7 +15,6 @@ import {
   Settings,
   Menu,
   X,
-  Sparkles,
   Trophy
 } from 'lucide-react';
 import SchoolCrest from './SchoolCrest';
@@ -325,7 +324,7 @@ export default function Navbar({
         <div className="editor-notification-bar">
           <div className="container editor-bar-inner">
             <div className="editor-bar-text">
-              <Sparkles size={15} className="sparkle-icon" />
+              <Settings size={15} className="sparkle-icon" />
               <span>
                 <strong>{isDeveloper ? 'Master Developer' : 'Administrator'} ({currentUser?.username}):</strong> Website editing &amp; security controls active.
               </span>

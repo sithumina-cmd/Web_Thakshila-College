@@ -8,7 +8,6 @@ import {
   Award,
   ArrowRight,
   ShieldCheck,
-  Sparkles,
   Edit,
   Heart,
   Target,
@@ -54,6 +53,7 @@ export default function Home({
   setActiveTab
 }) {
   const [isProductivityModalOpen, setIsProductivityModalOpen] = useState(false);
+  const [productivityModalGroup, setProductivityModalGroup] = useState(2);
   const [selectedLightboxPhoto, setSelectedLightboxPhoto] = useState(null);
   const [videoInView, setVideoInView] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(false);
@@ -143,9 +143,46 @@ export default function Home({
 
   const heroBg = settings.heroImage || '/Pictures/Front of School.jpeg';
 
-  const prodPhotos = Array.isArray(settings.productivityPhotos)
-    ? settings.productivityPhotos
-    : DEFAULT_SCHOOL_CONFIG.productivityPhotos || [];
+  const prodPhotos = (
+    Array.isArray(settings.productivityPhotos)
+      ? settings.productivityPhotos
+      : DEFAULT_SCHOOL_CONFIG.productivityPhotos || []
+  ).map((p) => {
+    const g = Number(p.group);
+    return { ...p, group: g === 1 || g === 2 || g === 3 ? g : 2 };
+  });
+
+  const productivityGroups = [
+    {
+      num: 1,
+      title:
+        settings.productivityGroup1Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup1Title,
+      subtitle:
+        settings.productivityGroup1Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup1Subtitle,
+      photos: prodPhotos.filter((p) => p.group === 1)
+    },
+    {
+      num: 2,
+      title:
+        settings.productivityGroup2Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup2Title,
+      subtitle:
+        settings.productivityGroup2Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup2Subtitle,
+      photos: prodPhotos.filter((p) => p.group === 2)
+    },
+    {
+      num: 3,
+      title:
+        settings.productivityGroup3Title ?? DEFAULT_SCHOOL_CONFIG.productivityGroup3Title,
+      subtitle:
+        settings.productivityGroup3Subtitle ?? DEFAULT_SCHOOL_CONFIG.productivityGroup3Subtitle,
+      photos: prodPhotos.filter((p) => p.group === 3)
+    }
+  ];
+
+  const openProductivityModalForGroup = (groupNum = 2) => {
+    setProductivityModalGroup(groupNum);
+    setIsProductivityModalOpen(true);
+  };
 
   return (
     <div className="page-home">
@@ -270,14 +307,14 @@ export default function Home({
               loading="lazy"
             />
             <div className="home-flag-image-badge">
-              <Sparkles size={14} />
+              <ShieldCheck size={14} />
               <span>COLLEGE ENSIGN • MAROON & GOLD</span>
             </div>
           </div>
 
           <div className="home-flag-content-box">
             <span className="section-eyebrow">
-              <Sparkles size={13} /> OFFICIAL EMBLEM & HERITAGE
+              <ShieldCheck size={13} /> OFFICIAL EMBLEM & HERITAGE
             </span>
             <h2 className="home-flag-title">
               {settings.flagTitle || 'The College Flag — Symbol of Pride & Valour'}
@@ -324,7 +361,7 @@ export default function Home({
 
             <div className="home-emblem-content-box">
               <span className="section-eyebrow">
-                <Sparkles size={13} /> OFFICIAL SCHOOL LOGO
+                <ShieldCheck size={13} /> OFFICIAL SCHOOL LOGO
               </span>
               <h2 className="home-flag-title">
                 {settings.schoolLogoTitle || DEFAULT_SCHOOL_CONFIG.schoolLogoTitle}
@@ -441,7 +478,7 @@ export default function Home({
                 <Trophy size={16} /> ALL-ISLAND DISTINCTION • සමස්ත ලංකා දෙවන ස්ථානය
               </span>
               <span className="prod-secretariat-pill">
-                <Sparkles size={13} /> National Productivity Secretariat 2025/2026
+                <Award size={13} /> National Productivity Secretariat 2025/2026
               </span>
             </div>
 
@@ -449,7 +486,7 @@ export default function Home({
               <button
                 type="button"
                 className="btn-admin-manage-prod"
-                onClick={() => setIsProductivityModalOpen(true)}
+                onClick={() => openProductivityModalForGroup(2)}
               >
                 <Edit size={14} />
                 <span>Manage Productivity Win &amp; Photos</span>
@@ -526,51 +563,67 @@ export default function Home({
             </div>
           </div>
 
-          {/* Victory Photo Gallery Section */}
-          <div className="productivity-gallery-section">
-            <div className="prod-gallery-header">
-              <div>
-                <h3>
-                  <Camera size={18} /> Productivity Victory Photo Gallery
-                </h3>
-                <p>Memorable moments of the award ceremony, trophy presentation, and green campus initiatives</p>
-              </div>
+          {/* 3 Sub-Topic Photo Gallery Groups */}
+          <div className="productivity-gallery-section prod-gallery-groups-stack">
+            {productivityGroups.map((group) => {
+              if (group.photos.length === 0 && !(isAdmin && isEditMode)) {
+                return null;
+              }
+              return (
+                <div key={group.num} className="prod-gallery-group">
+                  <div className="prod-gallery-header">
+                    <div>
+                      <h3>
+                        <Camera size={18} /> {group.title || `Photo Group ${group.num}`}
+                      </h3>
+                      {group.subtitle && <p>{group.subtitle}</p>}
+                    </div>
 
-              {isAdmin && isEditMode && (
-                <button
-                  type="button"
-                  className="btn-quick-add-photo"
-                  onClick={() => setIsProductivityModalOpen(true)}
-                >
-                  <PlusCircle size={14} />
-                  <span>Upload More Photos</span>
-                </button>
-              )}
-            </div>
+                    {isAdmin && isEditMode && (
+                      <button
+                        type="button"
+                        className="btn-quick-add-photo"
+                        onClick={() => openProductivityModalForGroup(group.num)}
+                      >
+                        <PlusCircle size={14} />
+                        <span>Upload &amp; Reorder Group {group.num}</span>
+                      </button>
+                    )}
+                  </div>
 
-            <div className="productivity-photos-grid">
-              {prodPhotos.map((photo, idx) => (
-                <div
-                  key={photo.id || idx}
-                  className="prod-photo-card"
-                  onClick={() => setSelectedLightboxPhoto(photo)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && setSelectedLightboxPhoto(photo)}
-                >
-                  <div className="prod-photo-img-wrap">
-                    <img src={photo.url} alt={photo.title || 'Productivity Celebration'} loading="lazy" />
-                    <span className="photo-zoom-hint">
-                      <Maximize2 size={14} /> View
-                    </span>
-                  </div>
-                  <div className="prod-photo-caption-bar">
-                    <h4>{photo.title || 'Victory Moment'}</h4>
-                    {photo.caption && <p>{photo.caption}</p>}
-                  </div>
+                  {group.photos.length === 0 ? (
+                    <div className="prod-group-empty-admin">
+                      No photos added under Sub-Topic {group.num} yet. Click{' '}
+                      <strong>Upload &amp; Reorder Group {group.num}</strong> above to add photos.
+                    </div>
+                  ) : (
+                    <div className="productivity-photos-grid">
+                      {group.photos.map((photo, idx) => (
+                        <div
+                          key={photo.id || idx}
+                          className="prod-photo-card"
+                          onClick={() => setSelectedLightboxPhoto(photo)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => e.key === 'Enter' && setSelectedLightboxPhoto(photo)}
+                        >
+                          <div className="prod-photo-img-wrap">
+                            <img src={photo.url} alt={photo.title || 'Productivity Celebration'} loading="lazy" />
+                            <span className="photo-zoom-hint">
+                              <Maximize2 size={14} /> View
+                            </span>
+                          </div>
+                          <div className="prod-photo-caption-bar">
+                            <h4>{photo.title || 'Victory Moment'}</h4>
+                            {photo.caption && <p>{photo.caption}</p>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -851,6 +904,7 @@ export default function Home({
         onClose={() => setIsProductivityModalOpen(false)}
         settings={settings}
         onSaveSettings={onSaveSettings}
+        initialGroup={productivityModalGroup}
       />
     </div>
   );
